@@ -1,6 +1,7 @@
 ---
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import { CATEGORIES } from '../../../types/product';
+import Icon from '../../../components/ui/Icon.astro';
 ---
 
 <AdminLayout title="Editar joya" active="products">
@@ -22,19 +23,66 @@ import { CATEGORIES } from '../../../types/product';
       <div class="images">
         <figure class="img card">
           <img data-img="original" alt="Fotografía original" />
+          <div class="img__tools" data-tools="original" hidden>
+            <div class="img__menu" data-menu>
+              <button class="icon-btn" type="button" data-view="original" aria-label="Ver en grande" title="Ver en grande"><Icon name="eye" /></button>
+              <button class="icon-btn" type="button" data-download="original" aria-label="Descargar imagen" title="Descargar"><Icon name="download" /></button>
+            </div>
+            <button class="icon-btn img__toggle" type="button" data-menu-toggle aria-expanded="false" aria-label="Acciones de la imagen" title="Acciones">
+              <span class="img__toggle-more"><Icon name="more" /></span>
+              <span class="img__toggle-close"><Icon name="close" /></span>
+            </button>
+          </div>
           <figcaption>Original</figcaption>
         </figure>
         <figure class="img card">
           <img data-img="product" alt="Imagen de producto generada" hidden />
           <div class="img__empty" data-empty="product"></div>
+          <div class="img__tools" data-tools="product" hidden>
+            <div class="img__menu" data-menu>
+              <button class="icon-btn" type="button" data-view="product" aria-label="Ver en grande" title="Ver en grande"><Icon name="eye" /></button>
+              <button class="icon-btn" type="button" data-download="product" aria-label="Descargar imagen" title="Descargar"><Icon name="download" /></button>
+              <button class="icon-btn icon-btn--danger" type="button" data-delete-img="product" aria-label="Eliminar imagen" title="Eliminar"><Icon name="trash" /></button>
+            </div>
+            <button class="icon-btn img__toggle" type="button" data-menu-toggle aria-expanded="false" aria-label="Acciones de la imagen" title="Acciones">
+              <span class="img__toggle-more"><Icon name="more" /></span>
+              <span class="img__toggle-close"><Icon name="close" /></span>
+            </button>
+          </div>
           <figcaption>Producto · IA</figcaption>
+          <div class="img__actions">
+            <button class="btn btn--ghost btn--sm" type="button" data-regen-img="product" hidden>Generar esta</button>
+          </div>
         </figure>
         <figure class="img card">
           <img data-img="lifestyle" alt="Imagen lifestyle generada" hidden />
           <div class="img__empty" data-empty="lifestyle"></div>
+          <div class="img__tools" data-tools="lifestyle" hidden>
+            <div class="img__menu" data-menu>
+              <button class="icon-btn" type="button" data-view="lifestyle" aria-label="Ver en grande" title="Ver en grande"><Icon name="eye" /></button>
+              <button class="icon-btn" type="button" data-download="lifestyle" aria-label="Descargar imagen" title="Descargar"><Icon name="download" /></button>
+              <button class="icon-btn icon-btn--danger" type="button" data-delete-img="lifestyle" aria-label="Eliminar imagen" title="Eliminar"><Icon name="trash" /></button>
+            </div>
+            <button class="icon-btn img__toggle" type="button" data-menu-toggle aria-expanded="false" aria-label="Acciones de la imagen" title="Acciones">
+              <span class="img__toggle-more"><Icon name="more" /></span>
+              <span class="img__toggle-close"><Icon name="close" /></span>
+            </button>
+          </div>
           <figcaption>Lifestyle · IA</figcaption>
+          <div class="img__actions">
+            <button class="btn btn--ghost btn--sm" type="button" data-regen-img="lifestyle" hidden>Generar esta</button>
+          </div>
         </figure>
       </div>
+
+      <dialog class="viewer" data-viewer aria-label="Imagen en grande">
+        <img data-viewer-img alt="" />
+        <div class="viewer__bar">
+          <span data-viewer-caption></span>
+          <button class="icon-btn" type="button" data-viewer-download aria-label="Descargar imagen" title="Descargar"><Icon name="download" /></button>
+          <button class="icon-btn" type="button" data-viewer-close aria-label="Cerrar" title="Cerrar"><Icon name="close" /></button>
+        </div>
+      </dialog>
 
       <div class="gen card">
         <p data-gen-status class="gen__status"></p>
@@ -172,6 +220,7 @@ import { CATEGORIES } from '../../../types/product';
     badge.textContent = STATUS_LABEL[p.status];
 
     $<HTMLImageElement>('[data-img="original"]').src = p.images.original?.url ?? '/placeholder-jewelry.svg';
+    $('[data-tools="original"]').hidden = !p.images.original?.url;
     for (const type of ['product', 'lifestyle'] as GeneratedImageType[]) {
       const img = $<HTMLImageElement>(`[data-img="${type}"]`);
       const empty = $(`[data-empty="${type}"]`);
@@ -186,6 +235,11 @@ import { CATEGORIES } from '../../../types/product';
           : job && job.status !== 'completed'
             ? '<span class="err">✕</span>'
             : '';
+      // Por imagen: borrar la que no gustó y generar solo esa de nuevo.
+      const busyJob = job && (job.status === 'queued' || job.status === 'in_progress');
+      $(`[data-tools="${type}"]`).hidden = !url;
+      $<HTMLButtonElement>(`[data-delete-img="${type}"]`).hidden = Boolean(busyJob);
+      $<HTMLButtonElement>(`[data-regen-img="${type}"]`).hidden = Boolean(url) || p.ai.generationStatus === 'generating';
     }
 
     // Estado de generación
@@ -344,6 +398,83 @@ import { CATEGORIES } from '../../../types/product';
     busy(e.currentTarget as HTMLButtonElement, () => estimate(failed)).catch((err: Error) => err.message !== 'busy' && toast(err.message, 'error', 7000));
   });
 
+  // ---------- Ver en grande y descargar ----------
+  const IMG_LABEL = { original: 'Original', product: 'Producto · IA', lifestyle: 'Lifestyle · IA' } as const;
+  type ImgSlot = keyof typeof IMG_LABEL;
+
+  const imageUrl = (slot: ImgSlot) => imageOf(slot)?.url;
+  function imageOf(slot: ImgSlot) {
+    return slot === 'original' ? product?.images.original : product?.images.generated?.[slot];
+  }
+
+  function download(slot: ImgSlot) {
+    const key = imageOf(slot)?.key;
+    if (!key) return;
+    // El servidor la entrega como archivo adjunto (R2 no permite descargarla directo con nombre).
+    const qs = new URLSearchParams({ key, name: `${product?.code || 'joya'}-${slot}` });
+    const a = Object.assign(document.createElement('a'), { href: `/api/download?${qs}` });
+    a.click();
+  }
+
+  const viewer = $<HTMLDialogElement>('[data-viewer]');
+  let viewing: ImgSlot = 'original';
+  function view(slot: ImgSlot) {
+    const url = imageUrl(slot);
+    if (!url) return;
+    viewing = slot;
+    $<HTMLImageElement>('[data-viewer-img]').src = url;
+    $('[data-viewer-caption]').textContent = IMG_LABEL[slot];
+    viewer.showModal();
+  }
+  $('[data-viewer-close]').addEventListener('click', () => viewer.close());
+  $('[data-viewer-download]').addEventListener('click', () => download(viewing));
+  viewer.addEventListener('click', (e) => e.target === viewer && viewer.close()); // clic en el fondo
+  // Menú de acciones por imagen: se abre uno a la vez y se cierra tras elegir una acción.
+  const closeMenus = (except?: Element) =>
+    document.querySelectorAll('[data-tools].is-open').forEach((t) => {
+      if (t === except) return;
+      t.classList.remove('is-open');
+      t.querySelector('[data-menu-toggle]')?.setAttribute('aria-expanded', 'false');
+    });
+  document.querySelectorAll<HTMLButtonElement>('[data-menu-toggle]').forEach((b) =>
+    b.addEventListener('click', () => {
+      const tools = b.closest('[data-tools]')!;
+      closeMenus(tools);
+      const open = tools.classList.toggle('is-open');
+      b.setAttribute('aria-expanded', String(open));
+      b.setAttribute('aria-label', open ? 'Cerrar acciones' : 'Acciones de la imagen');
+    }),
+  );
+  document.querySelectorAll('[data-menu]').forEach((m) =>
+    m.addEventListener('click', (e) => {
+      // Clic en el fondo translúcido o en una acción: cierra el menú.
+      if (e.target === m || (e.target as Element).closest('button')) closeMenus();
+    }),
+  );
+
+  document.querySelectorAll<HTMLButtonElement>('[data-view]').forEach((b) => b.addEventListener('click', () => view(b.dataset.view as ImgSlot)));
+  document.querySelectorAll<HTMLButtonElement>('[data-download]').forEach((b) =>
+    b.addEventListener('click', () => download(b.dataset.download as ImgSlot)),
+  );
+
+  document.querySelectorAll<HTMLButtonElement>('[data-regen-img]').forEach((btn) =>
+    btn.addEventListener('click', () =>
+      busy(btn, () => estimate([btn.dataset.regenImg as GeneratedImageType])).catch(
+        (err: Error) => err.message !== 'busy' && toast(err.message, 'error', 7000),
+      ),
+    ),
+  );
+  document.querySelectorAll<HTMLButtonElement>('[data-delete-img]').forEach((btn) =>
+    btn.addEventListener('click', () => {
+      const type = btn.dataset.deleteImg as GeneratedImageType;
+      const label = type === 'product' ? 'de producto' : 'con modelo (lifestyle)';
+      if (!confirm(`¿Eliminar la imagen ${label}? Después podrás generar solo esa de nuevo.`)) return;
+      busy(btn, () => api('/api/ai/generate-jewelry-images', { method: 'DELETE', body: JSON.stringify({ productId: id, type }) }))
+        .then(() => toast('Imagen eliminada. Usa "Generar esta" para crear una nueva.', 'success'))
+        .catch((err: Error) => err.message !== 'busy' && toast(err.message, 'error', 7000));
+    }),
+  );
+
   generateBtn.addEventListener('click', () =>
     busy(generateBtn, async () => {
       const res = await api<{ jobs: Record<string, { status: string; error: string | null }> }>('/api/ai/generate-jewelry-images', {
@@ -429,6 +560,150 @@ import { CATEGORIES } from '../../../types/product';
   }
   .img__empty .err {
     color: var(--danger);
+  }
+  .img__actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.4rem;
+    padding: 0 0.5rem 0.6rem;
+  }
+  .img__actions:not(:has(button:not([hidden]))) {
+    display: none;
+  }
+  /* Capa de acciones sobre la imagen: se abre con los 3 puntos (que pasan a ser una X). */
+  .img__tools {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    aspect-ratio: 1;
+    pointer-events: none;
+  }
+  .img__tools[hidden] {
+    display: none;
+  }
+  .img__toggle {
+    position: absolute;
+    top: 0.45rem;
+    right: 0.45rem;
+    z-index: 1;
+    pointer-events: auto;
+  }
+  .img__toggle-close,
+  .img__tools.is-open .img__toggle-more {
+    display: none;
+  }
+  .img__tools.is-open .img__toggle-close {
+    display: contents;
+  }
+  .img__toggle-more {
+    display: contents;
+  }
+  .img__menu {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.6rem;
+    background: rgb(255 252 248 / 0.5);
+    backdrop-filter: blur(1.5px);
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      opacity 0.2s var(--ease),
+      visibility 0.2s;
+  }
+  .img__tools.is-open .img__menu {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+  }
+  .img__menu .icon-btn {
+    flex-shrink: 0;
+    width: 42px;
+    height: 42px;
+  }
+  /* Celular: las 3 imágenes miden ~110 px; botones más chicos y abajo, lejos de la X. */
+  @media (max-width: 560px) {
+    .img__menu {
+      align-items: flex-end;
+      gap: 0.25rem;
+      padding-bottom: 0.45rem;
+    }
+    .img__menu .icon-btn {
+      width: 30px;
+      height: 30px;
+    }
+    .img__menu .icon-btn :global(svg) {
+      width: 15px;
+      height: 15px;
+    }
+  }
+  .icon-btn {
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: 50%;
+    background: rgb(255 255 255 / 0.92);
+    color: var(--ink);
+    cursor: pointer;
+    box-shadow: 0 1px 4px rgb(0 0 0 / 0.12);
+  }
+  .icon-btn:hover {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: #fff;
+  }
+  .icon-btn--danger {
+    color: var(--danger);
+  }
+  .icon-btn--danger:hover {
+    background: var(--danger);
+    border-color: var(--danger);
+  }
+  .icon-btn:focus-visible {
+    outline: 2px solid var(--gold);
+    outline-offset: 2px;
+  }
+  .icon-btn[hidden] {
+    display: none;
+  }
+  .viewer {
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius);
+    background: var(--white-warm);
+    max-width: min(92vw, 1100px);
+    max-height: 92dvh;
+    overflow: hidden;
+  }
+  .viewer::backdrop {
+    background: rgb(20 15 12 / 0.75);
+  }
+  .viewer img {
+    display: block;
+    max-width: 100%;
+    max-height: calc(92dvh - 56px);
+    margin: 0 auto;
+    object-fit: contain;
+  }
+  .viewer__bar {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.55rem 0.75rem;
+    font-size: 0.8rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .viewer__bar span {
+    flex: 1;
   }
   .img figcaption {
     font-size: 0.7rem;

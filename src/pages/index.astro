@@ -3,6 +3,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import SiteHeader from '../components/ui/SiteHeader.astro';
 import SiteFooter from '../components/ui/SiteFooter.astro';
 import ProductCard from '../components/catalog/ProductCard.astro';
+import AddedToCartModal from '../components/catalog/AddedToCartModal.astro';
 import HeroVideo from '../components/catalog/HeroVideo.astro';
 import { listCatalog } from '../services/products/catalog.service';
 import { CATEGORIES, type CatalogItem } from '../types/product';
@@ -31,6 +32,15 @@ const description = `${PUBLIC_STORE_TAGLINE}. Descubre el catálogo de ${PUBLIC_
   <SiteHeader />
 
   <main>
+    <!-- Siempre se abre en el banner: sin restaurar el scroll al recargar ni saltar por "#catalogo" en la URL.
+         Va antes del catálogo para quitar el "#" antes de que el navegador salte a esa sección. -->
+    <script is:inline>
+      history.scrollRestoration = 'manual';
+      if (location.hash) {
+        history.replaceState(null, '', location.pathname + location.search);
+        addEventListener('load', () => scrollTo(0, 0));
+      }
+    </script>
     <HeroVideo />
 
     <section id="catalogo" class="container catalog">
@@ -88,6 +98,7 @@ const description = `${PUBLIC_STORE_TAGLINE}. Descubre el catálogo de ${PUBLIC_
   </main>
 
   <SiteFooter />
+  <AddedToCartModal />
 </BaseLayout>
 
 <script>

@@ -2,6 +2,7 @@
 import type { CatalogItem } from '../../types/product';
 import { AVAILABILITY_LABEL, formatPrice } from '../../lib/utils/format';
 import { FALLBACK_IMAGE } from '../../lib/utils/images';
+import Icon from '../ui/Icon.astro';
 
 interface Props {
   item: CatalogItem;
@@ -9,6 +10,9 @@ interface Props {
 }
 const { item, eager = false } = Astro.props;
 const cover = item.thumbnails?.[0] ?? item.images[0];
+const available = item.availability === 'available';
+// Datos mínimos para agregar al carrito sin abrir el detalle.
+const cartItem = { id: item.id, code: item.code, name: item.name, price: item.price, image: cover ?? FALLBACK_IMAGE, url: `/producto/${item.id}` };
 const search = [item.name, item.code, item.category, item.apparentMaterial, item.style, ...item.colors]
   .join(' ')
   .toLowerCase();
@@ -45,9 +49,48 @@ const search = [item.name, item.code, item.category, item.apparentMaterial, item
       </div>
     </div>
   </a>
+  {
+    available && (
+      <button
+        class="product-card__cart"
+        type="button"
+        data-card-cart={JSON.stringify(cartItem)}
+        aria-label={`Agregar ${item.name} al carrito`}
+        title="Agregar al carrito"
+      >
+        <Icon name="cart" size={18} />
+      </button>
+    )
+  }
 </article>
 
+<script>
+  import { CART_EVENT, addToCart, isInCart, type CartItem } from '../../client/cart';
+
+  const buttons = document.querySelectorAll<HTMLButtonElement>('[data-card-cart]');
+  const sync = () =>
+    buttons.forEach((b) => {
+      const item = JSON.parse(b.dataset.cardCart!) as CartItem;
+      const inCart = isInCart(item.id);
+      b.classList.toggle('is-in-cart', inCart);
+      b.setAttribute('aria-label', inCart ? `${item.name} ya está en tu carrito. Ver carrito` : `Agregar ${item.name} al carrito`);
+      b.title = inCart ? 'En tu carrito' : 'Agregar al carrito';
+    });
+  buttons.forEach((b) =>
+    b.addEventListener('click', () => {
+      const item = JSON.parse(b.dataset.cardCart!) as CartItem;
+      if (addToCart(item)) window.dispatchEvent(new CustomEvent('cart:added', { detail: item }));
+      else window.dispatchEvent(new CustomEvent('cart:open'));
+    }),
+  );
+  sync();
+  window.addEventListener(CART_EVENT, sync);
+</script>
+
 <style>
+  .product-card {
+    position: relative;
+  }
   .product-card__link {
     display: block;
     height: 100%;
@@ -116,11 +159,55 @@ const search = [item.name, item.code, item.category, item.apparentMaterial, item
     font-weight: 500;
     color: var(--ink);
   }
+  /* Deja espacio al botón del carrito, que va fuera del enlace (un botón no puede ir dentro de <a>). */
+  [data-availability='available'] .product-card__meta {
+    padding-right: 46px;
+  }
+  .product-card__cart {
+    position: absolute;
+    right: 0.7rem;
+    bottom: 0.7rem;
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    border: 1px solid var(--line);
+    background: var(--white-warm);
+    color: var(--ink);
+    cursor: pointer;
+    transition:
+      background 0.25s var(--ease),
+      color 0.25s var(--ease),
+      border-color 0.25s var(--ease);
+  }
+  .product-card__cart:hover {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: var(--white-warm);
+  }
+  .product-card__cart:focus-visible {
+    outline: 2px solid var(--gold);
+    outline-offset: 2px;
+  }
+  .product-card__cart.is-in-cart {
+    background: #eef4ef;
+    border-color: #bcd3c4;
+    color: #3f7156;
+  }
   .product-card__status {
     font-size: 0.7rem;
     letter-spacing: 0.08em;
     text-transform: uppercase;
     color: var(--success);
+  }
+  /* En 2 columnas angostas no caben precio, estado y botón en una línea. */
+  @media (max-width: 560px) {
+    .product-card__meta {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 0.1rem;
+    }
   }
   @media (max-width: 420px) {
     .product-card__name {

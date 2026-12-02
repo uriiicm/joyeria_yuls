@@ -2,6 +2,12 @@
 import { PUBLIC_STORE_NAME } from 'astro:env/client';
 import Icon from './Icon.astro';
 import CartDrawer from '../catalog/CartDrawer.astro';
+import { getMembershipSettings } from '../../services/membership/membership.service';
+
+// La opción "Vende con nosotras" solo aparece cuando la administradora la activa.
+// En páginas pre-renderizadas (404) no se consulta la base de datos.
+const showJoin = Astro.isPrerendered ? false : await getMembershipSettings().then((s) => s.enabled).catch(() => false);
+const onJoin = Astro.url.pathname === '/vende-con-nosotras';
 ---
 
 <header class="site-header">
@@ -11,6 +17,14 @@ import CartDrawer from '../catalog/CartDrawer.astro';
     </a>
     <nav class="site-nav">
       <a href="/#catalogo">Catálogo</a>
+      {
+        showJoin && (
+          <a href="/vende-con-nosotras" class="site-nav__join" aria-current={onJoin ? 'page' : undefined}>
+            <span class="site-nav__long">Vende con nosotras</span>
+            <span class="site-nav__short">Únete</span>
+          </a>
+        )
+      }
       <button class="cart-btn" type="button" data-cart-open aria-label="Abrir carrito">
         <Icon name="cart" size={22} />
         <span class="cart-btn__count" data-cart-count hidden>0</span>
@@ -45,6 +59,18 @@ import CartDrawer from '../catalog/CartDrawer.astro';
     align-items: center;
     gap: 1rem;
   }
+  .site-nav__short {
+    display: none;
+  }
+  /* En celular no cabe el texto largo junto al logo y el carrito. */
+  @media (max-width: 520px) {
+    .site-nav__long {
+      display: none;
+    }
+    .site-nav__short {
+      display: inline;
+    }
+  }
   .cart-btn {
     position: relative;
     display: grid;
@@ -77,5 +103,21 @@ import CartDrawer from '../catalog/CartDrawer.astro';
     letter-spacing: 0.14em;
     text-transform: uppercase;
     color: var(--ink-soft);
+  }
+  .site-nav a.site-nav__join[aria-current='page'] {
+    color: var(--gold);
+  }
+  /* Celular: logo, dos enlaces y carrito deben caber sin encimarse. */
+  @media (max-width: 420px) {
+    .brand img {
+      height: 34px;
+    }
+    .site-nav {
+      gap: 0.8rem;
+    }
+    .site-nav a {
+      font-size: 0.74rem;
+      letter-spacing: 0.08em;
+    }
   }
 </style>
