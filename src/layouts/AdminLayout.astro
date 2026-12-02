@@ -4,7 +4,7 @@ import { PUBLIC_STORE_NAME } from 'astro:env/client';
 
 interface Props {
   title: string;
-  active?: 'dashboard' | 'products' | 'new';
+  active?: 'dashboard' | 'products' | 'new' | 'settings';
 }
 const { title, active } = Astro.props;
 ---
@@ -36,6 +36,10 @@ const { title, active } = Astro.props;
       <a href="/admin/products" aria-current={active === 'products' ? 'page' : undefined}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10" /></svg>
         Joyas
+      </a>
+      <a href="/admin/settings" aria-current={active === 'settings' ? 'page' : undefined}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="17" r="2" /></svg>
+        Ajustes
       </a>
       <a href="/" target="_blank" rel="noopener">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5c-5 0-9 7-9 7s4 7 9 7 9-7 9-7-4-7-9-7Zm0 10a3 3 0 1 1 0-6 3 3 0 0 1 0 6Z" /></svg>
@@ -100,7 +104,7 @@ const { title, active } = Astro.props;
     inset: auto 0 0 0;
     z-index: 30;
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(5, 1fr);
     padding: 0.4rem 0.5rem calc(0.4rem + env(safe-area-inset-bottom));
     background: rgb(255 253 249 / 0.94);
     backdrop-filter: blur(12px);
@@ -110,7 +114,7 @@ const { title, active } = Astro.props;
     .admin-nav {
       inset: auto 50% 18px auto;
       transform: translateX(50%);
-      width: 520px;
+      width: 600px;
       border: 1px solid var(--line);
       border-radius: 999px;
       box-shadow: var(--shadow);

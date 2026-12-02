@@ -1,0 +1,346 @@
+---
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import Icon from '../../components/ui/Icon.astro';
+---
+
+<AdminLayout title="Ajustes" active="settings">
+  <h1 class="page-title">Ajustes</h1>
+  <p class="page-sub">Página "Vende con nosotras": actívala cuando abras vacantes.</p>
+
+  <form class="settings" data-settings novalidate>
+    <section class="card block">
+      <label class="switch-row">
+        <span>
+          <strong>Página "Vende con nosotras"</strong>
+          <small class="muted" data-switch-hint>Cuando está activa, aparece en el menú de la tienda.</small>
+        </span>
+        <input type="checkbox" class="switch" name="enabled" data-enabled />
+      </label>
+      <a class="view-link" href="/vende-con-nosotras" target="_blank" rel="noopener" data-view hidden>Ver la página →</a>
+    </section>
+
+    <section class="card block">
+      <h2>Requisitos</h2>
+      <p class="muted small">Se muestran como lista con palomitas. Escribe uno por renglón.</p>
+      <ol class="reqs" data-reqs></ol>
+      <button class="btn btn--ghost btn--sm add-req" type="button" data-add-req>＋ Agregar requisito</button>
+    </section>
+
+    <div class="save-bar">
+      <span class="muted small" data-dirty hidden>Cambios sin guardar</span>
+      <button class="btn btn--gold" type="submit" data-save>Guardar ajustes</button>
+    </div>
+  </form>
+
+  <section class="section">
+    <h2>Interesadas <span class="count muted" data-count></span></h2>
+    <div class="apps" data-apps><p class="empty-state">Cargando…</p></div>
+  </section>
+
+  <template data-req-tpl>
+    <li class="req">
+      <span class="req__check" aria-hidden="true">✓</span>
+      <textarea class="input req__input" rows="1" maxlength="200" placeholder="Ej. Ser mayor de edad" aria-label="Requisito"></textarea>
+      <button class="req__remove" type="button" aria-label="Quitar requisito" title="Quitar"><Icon name="trash" /></button>
+    </li>
+  </template>
+</AdminLayout>
+
+<script>
+  import { api, requireAdminSession } from '../../client/admin-session';
+  import { busy, escapeHtml, toast } from '../../client/ui';
+  import { PUBLIC_STORE_NAME } from 'astro:env/client';
+
+  interface Settings {
+    enabled: boolean;
+    requirements: string[];
+    updatedAt: number | null;
+  }
+  interface Application {
+    id: string;
+    firstName: string;
+    lastName: string;
+    whatsapp: string;
+    createdAt: number;
+  }
+
+  await requireAdminSession();
+
+  const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!;
+  const form = $<HTMLFormElement>('[data-settings]');
+  const enabledEl = $<HTMLInputElement>('[data-enabled]');
+  const reqs = $<HTMLOListElement>('[data-reqs]');
+  const tpl = $<HTMLTemplateElement>('[data-req-tpl]');
+  const dirtyEl = $('[data-dirty]');
+  let saved: Settings = { enabled: false, requirements: [], updatedAt: null };
+
+  const markDirty = () => (dirtyEl.hidden = false);
+
+  function addReq(value = '', focus = false) {
+    const li = tpl.content.firstElementChild!.cloneNode(true) as HTMLLIElement;
+    const input = li.querySelector('textarea')!;
+    input.value = value;
+    // Crece con el texto para que los requisitos largos se lean completos.
+    const fit = () => {
+      input.style.height = 'auto';
+      input.style.height = `${input.scrollHeight + 2}px`;
+    };
+    input.addEventListener('input', () => {
+      fit();
+      markDirty();
+    });
+    // Enter agrega el siguiente requisito en lugar de enviar el formulario.
+    input.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      addReq('', true);
+    });
+    li.querySelector('button')!.addEventListener('click', () => {
+      li.remove();
+      markDirty();
+    });
+    reqs.append(li);
+    fit();
+    if (focus) input.focus();
+  }
+
+  function render(s: Settings) {
+    saved = s;
+    enabledEl.checked = s.enabled;
+    $('[data-view]').hidden = !s.enabled;
+    reqs.innerHTML = '';
+    s.requirements.forEach((r) => addReq(r));
+    if (!s.requirements.length) addReq();
+    dirtyEl.hidden = true;
+  }
+
+  const currentRequirements = () =>
+    [...reqs.querySelectorAll('textarea')].map((i) => i.value.trim()).filter(Boolean);
+
+  const fmtDate = (ts: number) => new Intl.DateTimeFormat('es-MX', { dateStyle: 'medium', timeStyle: 'short' }).format(ts);
+  const fmtPhone = (d: string) => (d.length === 12 && d.startsWith('52') ? `${d.slice(2, 5)} ${d.slice(5, 8)} ${d.slice(8)}` : `+${d}`);
+
+  function renderApps(apps: Application[]) {
+    $('[data-count]').textContent = apps.length ? `(${apps.length})` : '';
+    $('[data-apps]').innerHTML = apps.length
+      ? apps
+          .map((a) => {
+            const name = `${a.firstName} ${a.lastName}`;
+            const msg = encodeURIComponent(`Hola ${a.firstName}, te escribimos de ${PUBLIC_STORE_NAME} por tu interés en vender con nosotras.`);
+            return `
+              <article class="app card" data-app="${escapeHtml(a.id)}">
+                <div>
+                  <div class="app__name">${escapeHtml(name)}</div>
+                  <div class="muted small">${escapeHtml(fmtPhone(a.whatsapp))} · ${escapeHtml(fmtDate(a.createdAt))}</div>
+                </div>
+                <a class="btn btn--whatsapp btn--sm" href="https://wa.me/${escapeHtml(a.whatsapp)}?text=${msg}" target="_blank" rel="noopener">WhatsApp</a>
+                <button class="req__remove" type="button" data-delete-app aria-label="Eliminar a ${escapeHtml(name)}" title="Eliminar">
+                  <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l.9 12.2a1.5 1.5 0 0 0 1.5 1.3h6.2a1.5 1.5 0 0 0 1.5-1.3L17.5 7M10 11v5.5M14 11v5.5" /></svg>
+                </button>
+              </article>`;
+          })
+          .join('')
+      : '<p class="empty-state">Aún no hay interesadas.</p>';
+  }
+
+  async function load() {
+    const data = await api<{ settings: Settings; applications: Application[] }>('/api/membership/admin');
+    render(data.settings);
+    renderApps(data.applications);
+  }
+
+  enabledEl.addEventListener('change', markDirty);
+  $('[data-add-req]').addEventListener('click', () => {
+    addReq('', true);
+    markDirty();
+  });
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const body = { enabled: enabledEl.checked, requirements: currentRequirements() };
+    if (body.enabled && !body.requirements.length) {
+      toast('Agrega al menos un requisito antes de activar la página.', 'error');
+      return;
+    }
+    busy($<HTMLButtonElement>('[data-save]'), () =>
+      api<{ settings: Settings }>('/api/membership/admin', { method: 'PUT', body: JSON.stringify(body) }),
+    )
+      .then(({ settings }) => {
+        const turnedOn = settings.enabled && !saved.enabled;
+        render(settings);
+        toast(turnedOn ? 'Página activada: ya aparece en el menú.' : 'Ajustes guardados.', 'success');
+      })
+      .catch((err: Error) => err.message !== 'busy' && toast(err.message, 'error', 7000));
+  });
+
+  $('[data-apps]').addEventListener('click', (e) => {
+    const btn = (e.target as Element).closest<HTMLButtonElement>('[data-delete-app]');
+    if (!btn) return;
+    const card = btn.closest<HTMLElement>('[data-app]')!;
+    const name = card.querySelector('.app__name')?.textContent ?? '';
+    if (!confirm(`¿Eliminar a ${name} de la lista de interesadas?`)) return;
+    busy(btn, () => api('/api/membership/admin', { method: 'DELETE', body: JSON.stringify({ id: card.dataset.app }) }))
+      .then(load)
+      .catch((err: Error) => err.message !== 'busy' && toast(err.message, 'error', 7000));
+  });
+
+  // Aviso si sale de la página con cambios sin guardar.
+  addEventListener('beforeunload', (e) => {
+    if (!dirtyEl.hidden) e.preventDefault();
+  });
+
+  load().catch((err: Error) => {
+    $('[data-apps]').innerHTML = '<p class="empty-state">No se pudieron cargar los datos.</p>';
+    toast(err.message, 'error', 7000);
+  });
+</script>
+
+<style>
+  .settings {
+    display: grid;
+    gap: 1rem;
+  }
+  .block {
+    padding: 1.1rem 1.1rem 1.2rem;
+    display: grid;
+    gap: 0.6rem;
+  }
+  .block h2 {
+    font-size: 1.45rem;
+  }
+  .small {
+    font-size: 0.85rem;
+  }
+  .switch-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    cursor: pointer;
+  }
+  .switch-row span {
+    display: grid;
+    gap: 0.15rem;
+  }
+  .switch-row small {
+    font-size: 0.82rem;
+  }
+  /* Interruptor tipo iOS sobre un checkbox nativo (accesible con teclado y lector de pantalla). */
+  .switch {
+    appearance: none;
+    flex-shrink: 0;
+    position: relative;
+    width: 50px;
+    height: 30px;
+    margin: 0;
+    border-radius: 999px;
+    background: var(--beige-200);
+    cursor: pointer;
+    transition: background 0.2s var(--ease);
+  }
+  .switch::after {
+    content: '';
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.2);
+    transition: transform 0.2s var(--ease);
+  }
+  .switch:checked {
+    background: var(--success);
+  }
+  .switch:checked::after {
+    transform: translateX(20px);
+  }
+  .switch:focus-visible {
+    outline: 2px solid var(--gold);
+    outline-offset: 2px;
+  }
+  .view-link {
+    font-size: 0.88rem;
+    color: var(--gold);
+    justify-self: start;
+  }
+  .view-link[hidden] {
+    display: none;
+  }
+  .reqs {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 0.5rem;
+  }
+  .req {
+    display: grid;
+    grid-template-columns: 24px 1fr 38px;
+    gap: 0.5rem;
+    align-items: center;
+  }
+  .req__input {
+    min-height: 46px;
+    resize: none;
+    overflow: hidden;
+    line-height: 1.4;
+  }
+  .req__check {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: #f6efe2;
+    color: var(--gold);
+    font-size: 0.8rem;
+  }
+  .req__remove {
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+  }
+  .req__remove:hover {
+    background: var(--rose-50);
+    color: var(--danger);
+  }
+  .add-req {
+    justify-self: start;
+  }
+  .save-bar {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.9rem;
+  }
+  .save-bar [hidden] {
+    display: none;
+  }
+  .count {
+    font-family: var(--font-body);
+    font-size: 1rem;
+  }
+  .apps {
+    display: grid;
+    gap: 0.6rem;
+  }
+  .app {
+    display: grid;
+    grid-template-columns: 1fr auto auto;
+    gap: 0.6rem;
+    align-items: center;
+    padding: 0.75rem 0.6rem 0.75rem 0.9rem;
+  }
+  .app__name {
+    font-weight: 500;
+  }
+</style>

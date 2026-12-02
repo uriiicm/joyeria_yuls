@@ -183,3 +183,23 @@ export async function refreshGeneration(productId: string): Promise<Product> {
   await Promise.all(oldKeys.map((k) => deleteObject(k).catch(() => undefined)));
   return updated;
 }
+
+/** Elimina una imagen generada (si no gustó) para poder volver a generar solo esa. */
+export async function deleteGeneratedImage(productId: string, rawType: unknown): Promise<Product> {
+  const [type] = parseTypes([rawType]);
+  const product = await getProduct(productId);
+  const job = product.ai.generationJobs?.[type!];
+  if (job && !TERMINAL.includes(job.status)) throw new ApiError(409, 'Esa imagen todavía se está generando.', 'in_progress');
+
+  const image = product.images.generated?.[type!];
+  const jobs = { ...(product.ai.generationJobs ?? {}) };
+  delete jobs[type!];
+  const remaining = GENERATED_IMAGE_TYPES.filter((t) => jobs[t]);
+  const updated = await patchProduct(product.id, {
+    [`images/generated/${type}`]: null,
+    [`ai/generationJobs/${type}`]: null,
+    'ai/generationStatus': remaining.length ? overallStatus(jobs, remaining) : 'idle',
+  });
+  await Promise.all([image?.key, image?.thumbKey].filter(Boolean).map((k) => deleteObject(k!).catch(() => undefined)));
+  return updated;
+}
