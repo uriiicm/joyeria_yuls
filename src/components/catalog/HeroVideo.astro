@@ -1,6 +1,6 @@
 ---
-// Banner principal: video de fondo a pantalla completa (sin controles, en bucle y sin
-// sonido) con un degradado para que el texto se lea sin tapar la joyería.
+// Banner principal: video vertical (9:16) sin recortar al centro, sobre una copia
+// desenfocada de sí mismo que rellena el resto del banner. Sin controles, en bucle y sin sonido.
 import { PUBLIC_HERO_VIDEO_URL, PUBLIC_STORE_NAME, PUBLIC_STORE_TAGLINE } from 'astro:env/client';
 import { whatsappContactLink } from '../../lib/utils/whatsapp';
 
@@ -10,26 +10,34 @@ const wa = whatsappContactLink();
 
 <section class="hero" aria-label={PUBLIC_STORE_NAME}>
   <div class="hero__media" aria-hidden="true">
-    <img class="hero__poster" src={POSTER} alt="" width="1280" height="720" fetchpriority="high" decoding="async" />
-    {
-      PUBLIC_HERO_VIDEO_URL && (
-        <video
-          class="hero__video"
-          data-hero-video
-          autoplay
-          muted
-          loop
-          playsinline
-          preload="auto"
-          poster={POSTER}
-          disablepictureinpicture
-          disableRemotePlayback
-          tabindex="-1"
-        >
-          <source src={PUBLIC_HERO_VIDEO_URL} type="video/mp4" />
-        </video>
-      )
-    }
+    <!-- Fondo: el mismo video, muy desenfocado, rellena todo el banner (sin descargarlo dos veces). -->
+    <div class="hero__ambient">
+      <img class="hero__ambient-img" src={POSTER} alt="" width="720" height="1280" decoding="async" />
+      <canvas class="hero__ambient-canvas" data-hero-ambient width="36" height="64"></canvas>
+    </div>
+    <!-- Frente: el video original en 9:16, sin recortes ni deformación; bordes difuminados hacia el fondo. -->
+    <div class="hero__frame">
+      <img class="hero__poster" src={POSTER} alt="" width="720" height="1280" fetchpriority="high" decoding="async" />
+      {
+        PUBLIC_HERO_VIDEO_URL && (
+          <video
+            class="hero__video"
+            data-hero-video
+            autoplay
+            muted
+            loop
+            playsinline
+            preload="auto"
+            poster={POSTER}
+            disablepictureinpicture
+            disableRemotePlayback
+            tabindex="-1"
+          >
+            <source src={PUBLIC_HERO_VIDEO_URL} />
+          </video>
+        )
+      }
+    </div>
     <div class="hero__shade"></div>
   </div>
 
@@ -68,6 +76,28 @@ const wa = whatsappContactLink();
     };
     video.addEventListener('playing', () => video.classList.add('is-playing'), { once: true });
     reduce.addEventListener?.('change', sync);
+
+    // Pinta el video en un lienzo diminuto; el CSS lo agranda y desenfoca para rellenar el banner.
+    const canvas = document.querySelector<HTMLCanvasElement>('[data-hero-ambient]');
+    const ctx = canvas?.getContext('2d');
+    if (canvas && ctx) {
+      let last = 0;
+      const paint = (now: number) => {
+        // ~12 cuadros por segundo bastan para un fondo desenfocado.
+        if (!video.paused && video.readyState >= 2 && now - last > 80) {
+          last = now;
+          try {
+            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+            canvas.classList.add('is-live');
+          } catch {
+            // Si el navegador bloquea leer el video, se queda la imagen fija desenfocada.
+            return;
+          }
+        }
+        requestAnimationFrame(paint);
+      };
+      requestAnimationFrame(paint);
+    }
     // Pausa cuando el banner no está a la vista para ahorrar batería.
     new IntersectionObserver(([entry]) => (entry?.isIntersecting ? sync() : video.pause()), { threshold: 0.05 }).observe(video);
   }
@@ -90,22 +120,60 @@ const wa = whatsappContactLink();
     }
   }
   .hero__media,
-  .hero__poster,
-  .hero__video,
+  .hero__ambient,
   .hero__shade {
     position: absolute;
     inset: 0;
-    width: 100%;
-    height: 100%;
   }
   .hero__media {
     z-index: -1;
   }
+  /* Relleno: copia del video agrandada y desenfocada, con un velo cálido para que no compita. */
+  .hero__ambient {
+    overflow: hidden;
+    background: #2b2420;
+  }
+  .hero__ambient-img,
+  .hero__ambient-canvas {
+    position: absolute;
+    inset: -8%;
+    width: 116%;
+    height: 116%;
+    object-fit: cover;
+    filter: blur(38px) saturate(1.25) brightness(0.72);
+  }
+  .hero__ambient-canvas {
+    opacity: 0;
+    transition: opacity 1.2s var(--ease);
+  }
+  .hero__ambient-canvas:global(.is-live) {
+    opacity: 1;
+  }
+  .hero__ambient::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(ellipse at 60% 45%, rgb(43 36 32 / 0) 30%, rgb(30 22 18 / 0.55) 100%);
+  }
+  /* Marco 9:16 a toda la altura: en celular desborda a lo ancho y se recorta solo (efecto "cover"). */
+  .hero__frame {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 50%;
+    height: 100%;
+    aspect-ratio: 9 / 16;
+    transform: translateX(-50%);
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent);
+    mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent);
+  }
   .hero__poster,
   .hero__video {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
     object-fit: cover;
-    /* La modelo está centrada: al recortar se conservan rostro, aretes y collar. */
-    object-position: 50% 30%;
   }
   .hero__video {
     opacity: 0;
@@ -113,6 +181,13 @@ const wa = whatsappContactLink();
   }
   .hero__video:global(.is-playing) {
     opacity: 1;
+  }
+  /* Pantallas verticales: el video ya llena el ancho, sin bordes difuminados. */
+  @media (max-aspect-ratio: 3 / 4) {
+    .hero__frame {
+      -webkit-mask-image: none;
+      mask-image: none;
+    }
   }
   .hero__shade {
     background:
@@ -256,6 +331,9 @@ const wa = whatsappContactLink();
       background:
         linear-gradient(90deg, rgb(20 15 12 / 0.78) 0%, rgb(20 15 12 / 0.5) 26%, rgb(20 15 12 / 0) 52%),
         linear-gradient(0deg, rgb(20 15 12 / 0.35) 0%, rgb(20 15 12 / 0) 30%);
+    }
+    .hero__frame {
+      left: 64%;
     }
     .hero__content {
       justify-items: start;
