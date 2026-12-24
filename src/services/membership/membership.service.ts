@@ -3,6 +3,7 @@
 // Todo pasa por el servidor (Admin SDK): no se abren reglas públicas en la base de datos.
 import { adminDb } from '../firebase/firebase-admin.service';
 import { ApiError } from '../../lib/http';
+import { rateLimiter } from '../../lib/rate-limit';
 
 export interface MembershipSettings {
   enabled: boolean;
@@ -61,16 +62,7 @@ export function normalizeWhatsapp(v: unknown): string {
   return digits;
 }
 
-// shortcut: límite en memoria por IP; se reinicia con cada despliegue y no se comparte entre instancias. Basta con una sola instancia en Render.
-const recent = new Map<string, number[]>();
-function rateLimit(ip: string) {
-  const now = Date.now();
-  const hits = (recent.get(ip) ?? []).filter((t) => now - t < 60 * 60 * 1000);
-  if (hits.length >= 5) throw new ApiError(429, 'Recibimos varias solicitudes desde tu conexión. Intenta más tarde.');
-  hits.push(now);
-  recent.set(ip, hits);
-  if (recent.size > 5000) recent.clear();
-}
+const rateLimit = rateLimiter(5, 'Recibimos varias solicitudes desde tu conexión. Intenta más tarde.');
 
 export async function createApplication(input: unknown, ip: string): Promise<void> {
   const body = (input ?? {}) as Record<string, unknown>;

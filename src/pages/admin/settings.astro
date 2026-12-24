@@ -5,7 +5,31 @@ import Icon from '../../components/ui/Icon.astro';
 
 <AdminLayout title="Ajustes" active="settings">
   <h1 class="page-title">Ajustes</h1>
-  <p class="page-sub">Página "Vende con nosotras": actívala cuando abras vacantes.</p>
+  <p class="page-sub">Drop de temporada y página "Vende con nosotras".</p>
+
+  <form class="settings drop-settings" data-drop-form novalidate>
+    <section class="card block">
+      <label class="switch-row">
+        <span>
+          <strong>Drop de temporada</strong>
+          <small class="muted">Muestra el aviso de entrada y la cuenta regresiva en la tienda.</small>
+        </span>
+        <input type="checkbox" class="switch" name="enabled" />
+      </label>
+      <label class="field">
+        <span>Nombre del drop</span>
+        <input class="input" name="name" maxlength="60" placeholder="Ej. Colección Primavera" autocomplete="off" />
+      </label>
+      <label class="field">
+        <span>Termina el</span>
+        <input class="input" type="datetime-local" name="endsAt" />
+      </label>
+      <p class="muted small">Al terminar, el aviso y la cuenta desaparecen solos. Las piezas siguen en el catálogo.</p>
+    </section>
+    <div class="save-bar">
+      <button class="btn btn--gold" type="submit" data-save-drop>Guardar drop</button>
+    </div>
+  </form>
 
   <form class="settings" data-settings novalidate>
     <section class="card block">
@@ -189,6 +213,45 @@ import Icon from '../../components/ui/Icon.astro';
     if (!dirtyEl.hidden) e.preventDefault();
   });
 
+  // ---------- Drop de temporada ----------
+  interface Drop {
+    enabled: boolean;
+    name: string;
+    endsAt: number | null;
+  }
+  const dropForm = $<HTMLFormElement>('[data-drop-form]');
+  const dropInput = (name: string) => dropForm.elements.namedItem(name) as HTMLInputElement;
+  // datetime-local usa la hora de este dispositivo, sin zona horaria.
+  const toLocalInput = (ts: number) => new Date(ts - new Date(ts).getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+
+  function renderDrop(d: Drop) {
+    dropInput('enabled').checked = d.enabled;
+    dropInput('name').value = d.name;
+    dropInput('endsAt').value = d.endsAt ? toLocalInput(d.endsAt) : '';
+  }
+
+  dropForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const ends = dropInput('endsAt').value;
+    const body: Drop = {
+      enabled: dropInput('enabled').checked,
+      name: dropInput('name').value,
+      endsAt: ends ? new Date(ends).getTime() : null,
+    };
+    busy($<HTMLButtonElement>('[data-save-drop]'), () =>
+      api<{ settings: Drop }>('/api/drop', { method: 'PUT', body: JSON.stringify(body) }),
+    )
+      .then(({ settings }) => {
+        renderDrop(settings);
+        toast('Drop guardado. La tienda puede tardar unos minutos en mostrarlo.', 'success');
+      })
+      .catch((err: Error) => err.message !== 'busy' && toast(err.message, 'error', 7000));
+  });
+
+  api<{ settings: Drop }>('/api/drop')
+    .then(({ settings }) => renderDrop(settings))
+    .catch((err: Error) => toast(err.message, 'error', 7000));
+
   load().catch((err: Error) => {
     $('[data-apps]').innerHTML = '<p class="empty-state">No se pudieron cargar los datos.</p>';
     toast(err.message, 'error', 7000);
@@ -199,6 +262,9 @@ import Icon from '../../components/ui/Icon.astro';
   .settings {
     display: grid;
     gap: 1rem;
+  }
+  .drop-settings {
+    margin-bottom: 2rem;
   }
   .block {
     padding: 1.1rem 1.1rem 1.2rem;

@@ -110,7 +110,7 @@ export async function deleteProduct(id: string): Promise<void> {
   await deletePrefix(`products/${id}/`);
   await adminDb()
     .ref()
-    .update({ [`products/${id}`]: null, [`catalog/${id}`]: null });
+    .update({ [`products/${id}`]: null, [`catalog/${id}`]: null, [`holds/${id}`]: null });
 }
 
 /**

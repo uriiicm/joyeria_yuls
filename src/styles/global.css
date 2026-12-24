@@ -276,6 +276,33 @@ textarea.input {
   box-shadow: var(--shadow-sm);
 }
 
+/* ---------- Avisos ---------- */
+#toasts {
+  position: fixed;
+  left: 50%;
+  bottom: calc(96px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 80;
+  display: grid;
+  gap: 0.5rem;
+  width: min(92vw, 420px);
+}
+.toast {
+  padding: 0.8rem 1rem;
+  border-radius: var(--radius-sm);
+  background: var(--ink);
+  color: var(--white-warm);
+  box-shadow: var(--shadow-lg);
+  font-size: 0.92rem;
+  animation: fade-in 0.3s var(--ease);
+}
+.toast--error {
+  background: var(--danger);
+}
+.toast--success {
+  background: #557d64;
+}
+
 .fade-in {
   animation: fade-in 0.5s var(--ease) both;
 }

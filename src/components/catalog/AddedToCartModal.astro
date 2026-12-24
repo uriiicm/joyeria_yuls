@@ -19,7 +19,7 @@ import Icon from '../ui/Icon.astro';
     </div>
 
     <p class="added__unique">
-      <strong>Es una pieza única.</strong> Solo existe una; en cuanto alguien realiza su pedido, deja de estar disponible.
+      <strong>Es una pieza única.</strong> La apartamos para ti durante <b role="timer" data-hold-timer data-added-timer></b>; después vuelve a estar disponible para las demás.
     </p>
 
     <div class="added__ship" data-added-ship>
@@ -37,6 +37,7 @@ import Icon from '../ui/Icon.astro';
 </div>
 
 <script>
+  import { paintTimers } from '../../client/holds';
   import { FREE_SHIPPING_MIN, cartTotal, formatMoney, missingForFreeShipping, type CartItem } from '../../client/cart';
 
   const root = document.querySelector<HTMLElement>('[data-added]')!;
@@ -48,6 +49,9 @@ import Icon from '../ui/Icon.astro';
     $<HTMLImageElement>('[data-added-img]').src = item.image;
     $('[data-added-name]').textContent = item.name;
     $('[data-added-price]').textContent = formatMoney(item.price);
+
+    $('[data-added-timer]').dataset.holdTimer = item.id;
+    paintTimers();
 
     const ship = $('[data-added-ship]');
     ship.hidden = FREE_SHIPPING_MIN <= 0;

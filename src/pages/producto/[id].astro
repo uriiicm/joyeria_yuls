@@ -129,6 +129,14 @@ const jsonLd = {
         </div>
         {
           !soldOut && (
+            <p class="hold" data-hold={item.id}>
+              <span data-hold-text>Al agregarla la apartamos 5 minutos solo para ti.</span>
+              <strong role="timer" data-hold-timer={item.id} />
+            </p>
+          )
+        }
+        {
+          !soldOut && (
             <div class="urgency">
               <p class="urgency__main">
                 <span class="urgency__dot" aria-hidden="true" />
@@ -150,7 +158,12 @@ const jsonLd = {
 </BaseLayout>
 
 <script>
-  import { CART_EVENT, addToCart, isInCart, type CartItem } from '../../client/cart';
+  import { CART_EVENT, isInCart, type CartItem } from '../../client/cart';
+  import { HOLDS_EVENT, getHold, holdAndAdd } from '../../client/holds';
+  import { busy } from '../../client/ui';
+
+  const holdBox = document.querySelector<HTMLElement>('[data-hold]');
+  const holdText = document.querySelector<HTMLElement>('[data-hold-text]');
 
   document.querySelectorAll<HTMLButtonElement>('[data-add-to-cart]').forEach((button) => {
     const item = JSON.parse(button.dataset.addToCart!) as CartItem;
@@ -159,15 +172,30 @@ const jsonLd = {
     // Si ya está en el carrito, el botón lo indica y abre el carrito.
     const sync = () => {
       const inCart = isInCart(item.id);
-      label.textContent = inCart ? 'En tu carrito · Ver carrito' : 'Agregar al carrito';
+      const hold = getHold(item.id);
+      const taken = hold?.mine === false;
+      label.textContent = inCart ? 'En tu carrito · Ver carrito' : taken ? 'Apartada por otra persona' : 'Agregar al carrito';
       button.classList.toggle('is-in-cart', inCart);
+      button.disabled = taken;
+      holdBox?.classList.toggle('is-active', hold !== null);
+      if (holdText)
+        holdText.textContent = !hold
+          ? 'Al agregarla la apartamos 5 minutos solo para ti.'
+          : taken
+            ? 'Si no hace su pedido, se libera en'
+            : hold.ordered
+              ? 'Te la guardamos mientras confirmas tu pedido por WhatsApp'
+              : 'Apartada para ti. Haz tu pedido antes de que termine';
     };
     sync();
     window.addEventListener(CART_EVENT, sync);
+    window.addEventListener(HOLDS_EVENT, sync);
 
     button.addEventListener('click', () => {
-      if (addToCart(item)) window.dispatchEvent(new CustomEvent('cart:added', { detail: item }));
-      else window.dispatchEvent(new CustomEvent('cart:open'));
+      if (isInCart(item.id)) return window.dispatchEvent(new CustomEvent('cart:open'));
+      busy(button, () => holdAndAdd(item))
+        .then((ok) => ok && window.dispatchEvent(new CustomEvent('cart:added', { detail: item })))
+        .catch(() => {}); // Ya hay un intento en curso.
     });
   });
 </script>
@@ -194,7 +222,8 @@ const jsonLd = {
     }
     .product__info {
       position: sticky;
-      top: 88px;
+      /* Encabezado (64px) más la barra del drop. */
+      top: 124px;
     }
   }
   .product__info {
@@ -263,6 +292,26 @@ const jsonLd = {
     --bg: var(--white-warm);
     --fg: #3f7156;
     border-color: #bcd3c4;
+  }
+  .hold {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    font-size: 0.9rem;
+    color: var(--ink-soft);
+  }
+  .hold.is-active {
+    padding: 0.7rem 0.9rem;
+    border-radius: var(--radius-sm);
+    background: var(--rose-50);
+    border: 1px solid var(--rose-200);
+  }
+  .hold strong {
+    font: 500 1.6rem/1 var(--font-body);
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
   }
   .urgency {
     width: 100%;

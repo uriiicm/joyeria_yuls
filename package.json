@@ -11,6 +11,7 @@
     "build": "astro check && astro build",
     "check": "astro check",
     "set-admin": "node scripts/set-admin.mjs",
+    "test:holds": "node scripts/test-holds.mjs",
     "test:r2": "node --env-file=.env scripts/test-r2.mjs",
     "hf:estimate": "node --env-file=.env scripts/compare-higgsfield-models.mjs",
     "deploy:rules": "npx -y firebase-tools@latest deploy --only database",

@@ -79,6 +79,9 @@ catalog/{id}         Proyección pública (solo productos publicados con precio)
                      Sin datos de IA, costos ni estados internos.
 
 counters/productCode Contador del código. Solo el servidor.
+
+settings/drop        { enabled, name, endsAt }  Drop de temporada. Solo el servidor.
+holds/{id}           { token, until, ordered }  Apartado temporal. Solo el servidor; vence por fecha, sin tareas programadas.
 ```
 
 En R2 los archivos quedan así: `products/{id}/original/original-<timestamp>.jpg` y `products/{id}/generated/{product|lifestyle}-<timestamp>.png`. Nunca se sobrescribe un archivo existente y la foto original se conserva siempre.
@@ -260,10 +263,16 @@ Lo recomendable es generar 2 o 3 joyas reales con cada modelo y comparar la fide
 - El carrito vive solo en el navegador del cliente (`localStorage`, `src/client/cart.ts`). No guarda datos personales en el servidor ni procesa pagos.
 - **Realizar pedido** abre `wa.me/<PUBLIC_WHATSAPP_NUMBER>` con el pedido ya escrito: nombre, código, precio y enlace de cada pieza, el total y, si aplica, la nota de envío gratis. El cliente solo toca *Enviar*.
 - Las joyas agotadas no se pueden agregar.
+- Al agregar una pieza, el servidor la **aparta 5 minutos** para esa visitante y las demás la ven como "Apartada". Al tocar *Realizar pedido* el apartado se amplía **una sola vez a 30 minutos**; si no se marca como agotada en ese tiempo, vuelve a estar disponible.
+- Las reglas del apartado están en `src/lib/utils/holds.ts` y se prueban con `npm run test:holds`.
+
+## 7.2 Drop de temporada
+
+En **Admin → Ajustes** se define el nombre y la fecha de cierre (en la hora del dispositivo). Mientras está activo, la tienda muestra un aviso de entrada (una vez por visita) y una barra con la cuenta regresiva. Al terminar desaparecen solos y el catálogo sigue visible.
 
 ## 8. Endpoints
 
-Todos los endpoints `/api/*` requieren `Authorization: Bearer <Firebase ID token>` de la administradora. Las respuestas de error tienen la forma `{ error, code }`.
+Los endpoints `/api/*` requieren `Authorization: Bearer <Firebase ID token>` de la administradora, salvo `/api/holds` y `/api/membership/apply`, que son públicos. Las respuestas de error tienen la forma `{ error, code }`.
 
 | Método | Ruta | Cuerpo | Respuesta |
 |---|---|---|---|
@@ -273,6 +282,10 @@ Todos los endpoints `/api/*` requieren `Authorization: Bearer <Firebase ID token
 | POST | `/api/ai/analyze-jewelry` | `{ productId }` | `{ product, analysis }` |
 | POST | `/api/ai/generate-jewelry-images` | `{ productId, types?, estimateOnly? }` | `{ estimate }` o `202 { product, jobs }` |
 | GET | `/api/ai/generation-status?productId=` | — | `{ generationStatus, jobs, images, lastGeneratedAt }` |
+| GET · PUT | `/api/drop` | PUT: `{ enabled, name, endsAt }` | `{ settings }` |
+| GET | `/api/holds` | — | `{ now, holds }` (público) |
+| POST | `/api/holds` | `{ id }` | `{ now, hold }` o `409` (público) |
+| PUT · DELETE | `/api/holds` | `{ ids[] }` | `{ ok: true }` (público) |
 
 Códigos HTTP:
 - `401`: sin sesión o sesión expirada (`session_expired`).
