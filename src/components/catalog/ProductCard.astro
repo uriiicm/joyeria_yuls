@@ -39,6 +39,7 @@ const search = [item.name, item.code, item.category, item.apparentMaterial, item
         onerror="this.onerror=null;this.src='/placeholder-jewelry.svg'"
       />
       {item.availability === 'sold_out' && <span class="badge badge--sold_out product-card__flag">Agotado</span>}
+      {available && <span class="badge product-card__flag" data-card-held={item.id} hidden>Apartada</span>}
     </div>
     <div class="product-card__body">
       <p class="product-card__code">{item.code}</p>
@@ -65,26 +66,35 @@ const search = [item.name, item.code, item.category, item.apparentMaterial, item
 </article>
 
 <script>
-  import { CART_EVENT, addToCart, isInCart, type CartItem } from '../../client/cart';
+  import { CART_EVENT, isInCart, type CartItem } from '../../client/cart';
+  import { HOLDS_EVENT, getHold, holdAndAdd } from '../../client/holds';
+  import { busy } from '../../client/ui';
 
   const buttons = document.querySelectorAll<HTMLButtonElement>('[data-card-cart]');
-  const sync = () =>
+  const heldByOther = (id: string) => getHold(id)?.mine === false;
+  const sync = () => {
+    document.querySelectorAll<HTMLElement>('[data-card-held]').forEach((el) => (el.hidden = !heldByOther(el.dataset.cardHeld!)));
     buttons.forEach((b) => {
       const item = JSON.parse(b.dataset.cardCart!) as CartItem;
       const inCart = isInCart(item.id);
       b.classList.toggle('is-in-cart', inCart);
       b.setAttribute('aria-label', inCart ? `${item.name} ya está en tu carrito. Ver carrito` : `Agregar ${item.name} al carrito`);
       b.title = inCart ? 'En tu carrito' : 'Agregar al carrito';
+      b.disabled = heldByOther(item.id);
     });
+  };
   buttons.forEach((b) =>
     b.addEventListener('click', () => {
       const item = JSON.parse(b.dataset.cardCart!) as CartItem;
-      if (addToCart(item)) window.dispatchEvent(new CustomEvent('cart:added', { detail: item }));
-      else window.dispatchEvent(new CustomEvent('cart:open'));
+      if (isInCart(item.id)) return window.dispatchEvent(new CustomEvent('cart:open'));
+      busy(b, () => holdAndAdd(item))
+        .then((ok) => ok && window.dispatchEvent(new CustomEvent('cart:added', { detail: item })))
+        .catch(() => {}); // Ya hay un intento en curso.
     }),
   );
   sync();
   window.addEventListener(CART_EVENT, sync);
+  window.addEventListener(HOLDS_EVENT, sync);
 </script>
 
 <style>
@@ -180,6 +190,11 @@ const search = [item.name, item.code, item.category, item.apparentMaterial, item
       background 0.25s var(--ease),
       color 0.25s var(--ease),
       border-color 0.25s var(--ease);
+  }
+  .product-card__cart:disabled,
+  .product-card__cart[aria-busy='true'] {
+    opacity: 0.45;
+    pointer-events: none;
   }
   .product-card__cart:hover {
     background: var(--ink);

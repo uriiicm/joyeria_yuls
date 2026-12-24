@@ -1,0 +1,115 @@
+---
+// Bienvenida al drop vigente. Se muestra una vez por visita (sessionStorage).
+import Icon from '../ui/Icon.astro';
+import type { CatalogItem } from '../../types/product';
+import { FALLBACK_IMAGE } from '../../lib/utils/images';
+
+interface Props {
+  name: string;
+  endsAt: number;
+  /** Piezas disponibles, de la más reciente a la más antigua. */
+  items: CatalogItem[];
+}
+const { name, endsAt, items } = Astro.props;
+---
+
+<dialog class="drop" data-drop-modal data-drop-ends={endsAt} aria-labelledby="drop-title">
+  <form method="dialog">
+    <button class="drop__x" aria-label="Cerrar"><Icon name="close" size={20} /></button>
+    <div class="drop__pics">
+      {items.slice(0, 3).map((i) => <img src={i.thumbnails?.[0] ?? i.images[0] ?? FALLBACK_IMAGE} alt="" width="160" height="160" />)}
+    </div>
+    <p class="eyebrow">Joyería de la temporada</p>
+    <h2 id="drop-title">{name}</h2>
+    <p class="drop__text">
+      {items.length === 1 ? 'Queda 1 pieza única.' : `Quedan ${items.length} piezas únicas.`} Cuando alguien se lleva una, no se repite.
+    </p>
+    <p class="drop__time">Termina en <strong role="timer" data-countdown></strong></p>
+    <button class="btn btn--block" value="ver" autofocus>Ver las piezas</button>
+  </form>
+</dialog>
+
+<script>
+  const modal = document.querySelector<HTMLDialogElement>('[data-drop-modal]');
+  if (modal && Number(modal.dataset.dropEnds) > Date.now()) {
+    const key = `drop-visto-${modal.dataset.dropEnds}`;
+    let seen = false;
+    try {
+      seen = sessionStorage.getItem(key) !== null;
+      sessionStorage.setItem(key, '1');
+    } catch {
+      // Sin almacenamiento disponible solo se repite al recargar.
+    }
+    if (!seen) modal.showModal();
+    // Tocar fuera de la tarjeta la cierra.
+    modal.addEventListener('click', (e) => e.target === modal && modal.close());
+    modal.addEventListener('close', () => {
+      if (modal.returnValue === 'ver') document.getElementById('catalogo')?.scrollIntoView();
+    });
+  }
+</script>
+
+<style>
+  .drop {
+    width: min(440px, calc(100% - 2rem));
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-lg);
+    background: var(--white-warm);
+    color: var(--ink);
+    box-shadow: var(--shadow-lg);
+  }
+  .drop[open] {
+    animation: fade-in 0.35s var(--ease);
+  }
+  .drop::backdrop {
+    background: rgb(61 53 49 / 0.45);
+  }
+  .drop form {
+    position: relative;
+    display: grid;
+    gap: 0.75rem;
+    justify-items: center;
+    text-align: center;
+    padding: 3rem 1.5rem 1.5rem;
+  }
+  .drop__x {
+    position: absolute;
+    top: 0.5rem;
+    right: 0.5rem;
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+  }
+  .drop__pics {
+    display: flex;
+    justify-content: center;
+    gap: 0.6rem;
+    margin-bottom: 0.5rem;
+  }
+  .drop__pics img {
+    width: 30%;
+    max-width: 120px;
+    height: auto;
+    aspect-ratio: 1;
+    object-fit: cover;
+    border-radius: var(--radius-sm);
+    background: var(--beige-100);
+  }
+  .drop h2 {
+    font-size: clamp(1.9rem, 7vw, 2.4rem);
+    overflow-wrap: anywhere;
+  }
+  .drop__text {
+    color: var(--ink-soft);
+  }
+  .drop__time strong {
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+  }
+</style>

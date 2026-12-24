@@ -30,7 +30,7 @@ import Icon from '../ui/Icon.astro';
         <span>Total</span>
         <strong data-cart-total></strong>
       </div>
-      <p class="cart__hint">Se abrirá WhatsApp con tu pedido listo; solo toca <b>Enviar</b>. La vendedora te confirmará disponibilidad y forma de pago.</p>
+      <p class="cart__hint">Se abrirá WhatsApp con tu pedido listo; solo toca <b>Enviar</b>. Al abrirlo guardamos tus piezas 30 minutos. La vendedora te confirmará disponibilidad y forma de pago.</p>
       <a class="btn btn--whatsapp btn--block cart__order" data-cart-order target="_blank" rel="noopener">
         <Icon name="whatsapp" />
         Realizar pedido
@@ -46,13 +46,12 @@ import Icon from '../ui/Icon.astro';
     FREE_SHIPPING_MIN,
     cartCount,
     cartTotal,
-    clearCart,
     currentCart,
     formatMoney,
     missingForFreeShipping,
     orderLink,
-    removeFromCart,
   } from '../../client/cart';
+  import { clearAndRelease, extendForOrder, paintTimers, removeAndRelease } from '../../client/holds';
 
   const root = document.querySelector<HTMLElement>('[data-cart]')!;
   const list = root.querySelector<HTMLUListElement>('[data-cart-list]')!;
@@ -81,12 +80,13 @@ import Icon from '../ui/Icon.astro';
             <span class="cart__price">${formatMoney(i.price)}</span>
           </div>
           <div class="cart__side">
-            <span class="cart__unique">Pieza única</span>
+            <span class="cart__unique">Apartada <b data-hold-timer="${esc(i.id)}"></b></span>
             <button type="button" class="cart__remove" data-remove="${esc(i.id)}" aria-label="Quitar ${esc(i.name)} del carrito">Quitar</button>
           </div>
         </li>`,
       )
       .join('');
+    paintTimers();
     empty.hidden = items.length > 0;
     foot.hidden = items.length === 0;
     total.textContent = formatMoney(cartTotal(items));
@@ -128,16 +128,17 @@ import Icon from '../ui/Icon.astro';
     const target = e.target as HTMLElement;
     const removeBtn = target.closest<HTMLButtonElement>('[data-remove]');
     if (removeBtn) {
-      removeFromCart(removeBtn.dataset.remove!);
+      removeAndRelease(removeBtn.dataset.remove!);
       return;
     }
     if (target.closest('[data-cart-close]')) close();
   });
   root.querySelector('[data-cart-clear]')!.addEventListener('click', () => {
-    if (confirm('¿Vaciar el carrito?')) clearCart();
+    if (confirm('¿Vaciar el carrito?')) clearAndRelease();
   });
   order.addEventListener('click', (e) => {
-    if (!currentCart().length) e.preventDefault();
+    if (!currentCart().length) return e.preventDefault();
+    extendForOrder();
   });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && !root.hidden) close();
@@ -258,6 +259,10 @@ import Icon from '../ui/Icon.astro';
     padding: 0.2rem 0.5rem;
     border-radius: 999px;
     white-space: nowrap;
+  }
+  .cart__list :global(.cart__unique b) {
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
   }
   .cart__list :global(.cart__remove) {
     border: 0;
