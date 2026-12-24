@@ -80,7 +80,8 @@ catalog/{id}         Proyección pública (solo productos publicados con precio)
 
 counters/productCode Contador del código. Solo el servidor.
 
-settings/drop        { enabled, name, endsAt }  Drop de temporada. Solo el servidor.
+settings/drop        { enabled, name, startsAt, endsAt, closedEndsAt }  Drop de temporada. Solo el servidor.
+coupons/{código}     { percent, note, createdAt, state, order: { token, until } }  Cupón impreso. Solo el servidor.
 holds/{id}           { token, until, ordered }  Apartado temporal. Solo el servidor; vence por fecha, sin tareas programadas.
 ```
 
@@ -268,11 +269,18 @@ Lo recomendable es generar 2 o 3 joyas reales con cada modelo y comparar la fide
 
 ## 7.2 Drop de temporada
 
-En **Admin → Ajustes** se define el nombre y la fecha de cierre (en la hora del dispositivo). Mientras está activo, la tienda muestra un aviso de entrada (una vez por visita) y una barra con la cuenta regresiva. Al terminar desaparecen solos y el catálogo sigue visible.
+En **Admin → Ajustes** se definen el nombre y las fechas de apertura y cierre (en la hora del dispositivo). **Encendido, la tienda solo muestra joyas entre la apertura y el cierre**: antes y después aparece una página de espera (`ComingSoon.astro`) sin joyas ni menú, los enlaces de cada joya llevan a ella y no se puede apartar nada. Apagado, el catálogo se ve siempre. Mientras está abierto, la tienda muestra un aviso de entrada (una vez por visita) y una barra con la cuenta regresiva. Las reglas están en `src/lib/utils/drop.ts`.
+
+## 7.3 Cupones impresos
+
+- En **Admin → Cupones**, **＋** genera uno o varios códigos únicos con su porcentaje. Se eligen y se imprimen (o se guardan como PDF) en hojas carta de 8, con un QR que abre la tienda con el código puesto. El QR usa `PUBLIC_SITE_URL` o, si falta, el dominio desde el que se imprime.
+- Cada cupón sirve **una vez**, en el **drop abierto o, si no hay, en el próximo**, y vence cuando ese drop cierra. Cambiar las fechas del drop no invalida los ya impresos.
+- El descuento aplica a todo el carrito y el envío gratis se calcula sobre el total rebajado. Al tocar *Realizar pedido* el cupón pasa solo a **Usado**; esa clienta puede volver a abrir su pedido con descuento durante 30 minutos. Si la venta no se concreta, la administradora lo regresa a **Disponible**. Los usados y cancelados se pueden eliminar.
+- Las reglas están en `src/lib/utils/coupons.ts` y se prueban con `npm run test:coupons`.
 
 ## 8. Endpoints
 
-Los endpoints `/api/*` requieren `Authorization: Bearer <Firebase ID token>` de la administradora, salvo `/api/holds` y `/api/membership/apply`, que son públicos. Las respuestas de error tienen la forma `{ error, code }`.
+Los endpoints `/api/*` requieren `Authorization: Bearer <Firebase ID token>` de la administradora, salvo `/api/holds`, `/api/coupons/check` y `/api/membership/apply`, que son públicos. Las respuestas de error tienen la forma `{ error, code }`.
 
 | Método | Ruta | Cuerpo | Respuesta |
 |---|---|---|---|
@@ -282,10 +290,12 @@ Los endpoints `/api/*` requieren `Authorization: Bearer <Firebase ID token>` de 
 | POST | `/api/ai/analyze-jewelry` | `{ productId }` | `{ product, analysis }` |
 | POST | `/api/ai/generate-jewelry-images` | `{ productId, types?, estimateOnly? }` | `{ estimate }` o `202 { product, jobs }` |
 | GET | `/api/ai/generation-status?productId=` | — | `{ generationStatus, jobs, images, lastGeneratedAt }` |
-| GET · PUT | `/api/drop` | PUT: `{ enabled, name, endsAt }` | `{ settings }` |
+| GET · PUT | `/api/drop` | PUT: `{ enabled, name, startsAt, endsAt }` | `{ settings }` |
 | GET | `/api/holds` | — | `{ now, holds }` (público) |
 | POST | `/api/holds` | `{ id }` | `{ now, hold }` o `409` (público) |
 | PUT · DELETE | `/api/holds` | `{ ids[] }` | `{ ok: true }` (público) |
+| GET · POST · PATCH · DELETE | `/api/coupons/admin` | POST: `{ percent, count, note? }` · PATCH: `{ code, state?, note? }` · DELETE: `{ code }` | `{ coupons, phase, changesAt }` · `201 { codes }` · `{ ok }` |
+| POST · PUT | `/api/coupons/check` | `{ code }` | `{ now, code, percent, phase, changesAt }`, `404` o `409` (público) |
 
 Códigos HTTP:
 - `401`: sin sesión o sesión expirada (`session_expired`).

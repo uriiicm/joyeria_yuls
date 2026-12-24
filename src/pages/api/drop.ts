@@ -1,5 +1,5 @@
 // Ajustes del drop de temporada (solo administradora).
-//   GET → { settings }   PUT { enabled, name, endsAt } → guarda
+//   GET → { settings }   PUT { enabled, name, startsAt, endsAt } → guarda
 import { handler, json, readJson } from '../../lib/http';
 import { requireAdmin } from '../../services/auth/auth.service';
 import { getDropSettings, saveDropSettings } from '../../services/drop/drop.service';

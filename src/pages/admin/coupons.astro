@@ -1,0 +1,435 @@
+---
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import { PUBLIC_STORE_NAME } from 'astro:env/client';
+---
+
+<AdminLayout title="Cupones" active="coupons">
+  <div class="head">
+    <h1 class="page-title">Cupones</h1>
+    <button class="btn btn--gold add" type="button" aria-label="Generar cupones" aria-expanded="false" aria-controls="new-coupons" data-add>＋</button>
+  </div>
+  <p class="page-sub" data-drop-hint>Cada código sirve una sola vez, en el drop activo o en el próximo.</p>
+
+  <form class="card new" id="new-coupons" data-new hidden>
+    <div class="new__row">
+      <label class="field">
+        <span>Descuento (%)</span>
+        <input class="input" type="number" name="percent" min="1" max="90" step="1" inputmode="numeric" placeholder="15" required />
+      </label>
+      <label class="field">
+        <span>¿Cuántos?</span>
+        <input class="input" type="number" name="count" min="1" max="100" step="1" inputmode="numeric" value="1" required />
+      </label>
+    </div>
+    <label class="field">
+      <span>Nota (opcional)</span>
+      <input class="input" name="note" maxlength="60" placeholder="Ej. Sra. Lupita" autocomplete="off" />
+    </label>
+    <button class="btn btn--gold" type="submit">Generar</button>
+  </form>
+
+  <div class="tools" data-tools hidden>
+    <label class="check"><input type="checkbox" data-all /> Elegir disponibles</label>
+    <button class="btn btn--sm" type="button" data-print disabled>Imprimir o guardar PDF</button>
+  </div>
+  <div class="list" data-list><p class="empty-state">Cargando…</p></div>
+
+  <template data-sheet-tpl>
+    <article class="cupon">
+      <div class="cupon__in">
+        <div class="cupon__main">
+          <img class="cupon__logo" src="/logo.webp" alt={PUBLIC_STORE_NAME} width="900" height="262" />
+          <p class="cupon__gift">Un regalo para ti</p>
+          <p class="cupon__percent"><span data-percent></span><small>%</small></p>
+          <p class="cupon__when">de descuento en nuestro drop</p>
+        </div>
+        <div class="cupon__side">
+          <div class="cupon__qr" data-qr></div>
+          <p class="cupon__code" data-code></p>
+          <p class="cupon__once">Un solo uso</p>
+        </div>
+      </div>
+    </article>
+  </template>
+</AdminLayout>
+
+<script>
+  import { PUBLIC_SITE_URL } from 'astro:env/client';
+  import { renderSVG } from 'uqr';
+  import { api, requireAdminSession } from '../../client/admin-session';
+  import { busy, escapeHtml, toast } from '../../client/ui';
+  import type { AdminCoupon } from '../../services/coupons/coupons.service';
+
+  await requireAdminSession();
+
+  const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!;
+  const list = $('[data-list]');
+  const form = $<HTMLFormElement>('[data-new]');
+  const addBtn = $<HTMLButtonElement>('[data-add]');
+  const printBtn = $<HTMLButtonElement>('[data-print]');
+  const all = $<HTMLInputElement>('[data-all]');
+
+  const STATES = { available: 'Disponible', used: 'Usado', cancelled: 'Cancelado' } as const;
+  let coupons: AdminCoupon[] = [];
+  const chosen = new Set<string>();
+
+  const canPrint = (c: AdminCoupon) => c.status === 'available';
+  const fmt = (ts: number, style: 'medium' | 'long' = 'medium') =>
+    new Intl.DateTimeFormat('es-MX', { dateStyle: style, ...(style === 'long' ? { timeStyle: 'short' } : {}) }).format(ts);
+
+  const row = (c: AdminCoupon) => {
+    const state = c.status in STATES ? c.status : 'available';
+    const badge = c.status === 'expired' ? '<span class="badge badge--archived">Vencido</span>' : '';
+    return `
+      <div class="coupon card is-${c.status}" data-code="${escapeHtml(c.code)}">
+        <input type="checkbox" data-choose aria-label="Elegir ${escapeHtml(c.code)} para imprimir"${canPrint(c) ? '' : ' disabled'}${chosen.has(c.code) ? ' checked' : ''} />
+        <div class="coupon__info">
+          <div class="coupon__code">${escapeHtml(c.code)} <b>${c.percent}%</b> ${badge}</div>
+          <small class="muted">Creado el ${escapeHtml(fmt(c.createdAt))}</small>
+        </div>
+        <input class="input coupon__note" data-note maxlength="60" placeholder="¿Para quién es?" aria-label="Nota de ${escapeHtml(c.code)}" value="${escapeHtml(c.note)}" />
+        <select class="input coupon__state" data-state aria-label="Estado de ${escapeHtml(c.code)}">
+          ${Object.entries(STATES)
+            .map(([v, label]) => `<option value="${v}"${v === state ? ' selected' : ''}>${label}</option>`)
+            .join('')}
+        </select>
+        ${
+          c.status === 'used' || c.status === 'cancelled'
+            ? `<button class="coupon__delete" type="button" data-delete aria-label="Eliminar ${escapeHtml(c.code)}" title="Eliminar">
+                <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l.9 12.2a1.5 1.5 0 0 0 1.5 1.3h6.2a1.5 1.5 0 0 0 1.5-1.3L17.5 7M10 11v5.5M14 11v5.5" /></svg>
+              </button>`
+            : ''
+        }
+      </div>`;
+  };
+
+  function paintChosen() {
+    const available = coupons.filter(canPrint);
+    printBtn.disabled = chosen.size === 0;
+    printBtn.textContent = chosen.size ? `Imprimir o guardar PDF (${chosen.size})` : 'Imprimir o guardar PDF';
+    all.disabled = available.length === 0;
+    all.checked = available.length > 0 && chosen.size === available.length;
+  }
+
+  function render() {
+    for (const code of chosen) if (!coupons.some((c) => c.code === code && canPrint(c))) chosen.delete(code);
+    $('[data-tools]').hidden = coupons.length === 0;
+    list.innerHTML = coupons.length ? coupons.map(row).join('') : '<p class="empty-state">Aún no hay cupones. Toca ＋ para generar el primero.</p>';
+    paintChosen();
+  }
+
+  async function load() {
+    const data = await api<{ coupons: AdminCoupon[]; phase: 'waiting' | 'active'; changesAt: number | null }>('/api/coupons/admin');
+    coupons = data.coupons;
+    $('[data-drop-hint]').innerHTML = data.changesAt
+      ? `Cada código sirve una sola vez. Los nuevos ${data.phase === 'active' ? 'ya funcionan y vencen' : 'se activan'} el ${escapeHtml(fmt(data.changesAt, 'long'))}`
+      : 'Cada código sirve una sola vez, en el próximo drop. Ponle fecha de apertura en <a class="link" href="/admin/settings">Ajustes</a>.';
+    render();
+  }
+  const showError = (err: Error) => void (err.message !== 'busy' && toast(err.message, 'error', 7000));
+
+  addBtn.addEventListener('click', () => {
+    form.hidden = !form.hidden;
+    addBtn.setAttribute('aria-expanded', String(!form.hidden));
+    if (!form.hidden) form.querySelector('input')!.focus();
+  });
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const data = new FormData(form);
+    const body = { percent: Number(data.get('percent')), count: Number(data.get('count')), note: data.get('note') };
+    busy(form.querySelector('button'), async () => {
+      const { codes } = await api<{ codes: string[] }>('/api/coupons/admin', { method: 'POST', body: JSON.stringify(body) });
+      // Los recién creados quedan elegidos: lo normal es imprimirlos enseguida.
+      chosen.clear();
+      codes.forEach((c) => chosen.add(c));
+      form.reset();
+      addBtn.click();
+      toast(codes.length === 1 ? 'Cupón generado.' : `${codes.length} cupones generados.`, 'success');
+      await load();
+    }).catch(showError);
+  });
+
+  list.addEventListener('change', async (e) => {
+    const el = e.target as HTMLInputElement | HTMLSelectElement;
+    const code = el.closest<HTMLElement>('[data-code]')!.dataset.code!;
+    if (el.matches('[data-choose]')) {
+      if ((el as HTMLInputElement).checked) chosen.add(code);
+      else chosen.delete(code);
+      return paintChosen();
+    }
+    const change = el.matches('[data-note]') ? { note: el.value } : { state: el.value };
+    el.disabled = true;
+    try {
+      await api('/api/coupons/admin', { method: 'PATCH', body: JSON.stringify({ code, ...change }) });
+      toast('note' in change ? 'Nota guardada.' : `${code}: ${STATES[el.value as keyof typeof STATES].toLowerCase()}.`, 'success');
+    } catch (err) {
+      showError(err as Error);
+    }
+    await load().catch(showError);
+    el.disabled = false;
+  });
+
+  list.addEventListener('click', (e) => {
+    const btn = (e.target as Element).closest<HTMLButtonElement>('[data-delete]');
+    if (!btn) return;
+    const code = btn.closest<HTMLElement>('[data-code]')!.dataset.code!;
+    if (!confirm(`¿Eliminar el cupón ${code}? No se puede deshacer.`)) return;
+    busy(btn, () => api('/api/coupons/admin', { method: 'DELETE', body: JSON.stringify({ code }) }))
+      .then(() => toast('Cupón eliminado.', 'success'))
+      .catch(showError)
+      .finally(() => load().catch(showError));
+  });
+
+  all.addEventListener('change', () => {
+    chosen.clear();
+    if (all.checked) coupons.filter(canPrint).forEach((c) => chosen.add(c.code));
+    render();
+  });
+
+  // ---------- Hoja para imprimir ----------
+  const PER_PAGE = 8;
+  const tpl = $<HTMLTemplateElement>('[data-sheet-tpl]');
+  const sheet = document.createElement('div');
+  sheet.className = 'sheet';
+  document.body.append(sheet);
+
+  printBtn.addEventListener('click', () =>
+    busy(printBtn, async () => {
+      const site = PUBLIC_SITE_URL ?? location.origin;
+      if (/^https?:\/\/(localhost|127\.)/.test(site) && !confirm('Estás en la copia local: los QR no abrirán la tienda real. ¿Imprimir solo para ver el diseño?')) return;
+      sheet.innerHTML = '';
+      const print = coupons.filter((c) => chosen.has(c.code));
+      print.forEach((c, i) => {
+        if (i % PER_PAGE === 0) sheet.append(Object.assign(document.createElement('section'), { className: 'sheet__page' }));
+        const el = tpl.content.cloneNode(true) as DocumentFragment;
+        el.querySelector('[data-percent]')!.textContent = String(c.percent);
+        el.querySelector('[data-code]')!.textContent = c.code;
+        el.querySelector('[data-qr]')!.innerHTML = renderSVG(new URL(`/?cupon=${c.code}`, site).href, { border: 1, whiteColor: 'transparent', blackColor: '#3d3531' });
+        sheet.lastElementChild!.append(el);
+      });
+      await Promise.all([...sheet.querySelectorAll('img')].map((img) => img.decode().catch(() => {})));
+      window.print();
+    }).catch(showError),
+  );
+
+  const start = () =>
+    load().catch((err: Error) => {
+      if (!coupons.length) list.innerHTML = '<p class="empty-state">No se pudieron cargar los cupones.</p>';
+      showError(err);
+    });
+  // Al volver de WhatsApp, muestra los pedidos nuevos (sin pisar una nota a medio escribir).
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && !document.activeElement?.matches('[data-note]')) void start();
+  });
+  void start();
+</script>
+
+<style>
+  .head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .add {
+    width: 46px;
+    padding: 0;
+    font-size: 1.3rem;
+  }
+  .new {
+    display: grid;
+    gap: 0.9rem;
+    padding: 1.1rem;
+    margin-bottom: 1.25rem;
+  }
+  .new__row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.75rem;
+  }
+  .tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+    margin-bottom: 0.75rem;
+  }
+  .check {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding-left: 0.9rem;
+    min-height: 44px;
+    cursor: pointer;
+  }
+  .page-sub :global(.link) {
+    color: var(--gold);
+    text-decoration: underline;
+  }
+  input[type='checkbox'],
+  .list :global([data-choose]) {
+    width: 20px;
+    height: 20px;
+    accent-color: var(--gold);
+  }
+  /* Las filas se crean con JS (innerHTML): necesitan :global para recibir estilos. */
+  .list :global(.coupon) {
+    display: grid;
+    grid-template-columns: 20px minmax(0, 1fr) minmax(0, 14rem) 9.5rem 38px;
+    gap: 0.6rem 0.85rem;
+    align-items: center;
+    padding: 0.8rem 0.9rem;
+  }
+  .list :global(.coupon__code) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.2rem 0.6rem;
+    letter-spacing: 0.06em;
+    font-variant-numeric: tabular-nums;
+  }
+  .list :global(.coupon__code b) {
+    font-weight: 500;
+    color: var(--gold);
+  }
+  .list :global(.is-used .coupon__code),
+  .list :global(.is-cancelled .coupon__code),
+  .list :global(.is-expired .coupon__code) {
+    color: var(--muted);
+  }
+  .list :global(.coupon__delete) {
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+  }
+  .list :global(.coupon__delete:hover) {
+    background: var(--rose-50);
+    color: var(--danger);
+  }
+  @media (max-width: 720px) {
+    .list :global(.coupon) {
+      grid-template-columns: 20px minmax(0, 1fr) minmax(0, 1fr) 38px;
+    }
+    .list :global(.coupon__info) {
+      grid-column: 2 / 4;
+    }
+    .list :global(.coupon__state) {
+      grid-column: 3 / -1;
+    }
+    .list :global(.coupon__delete) {
+      grid-area: 1 / 4;
+    }
+    .list :global(.coupon__note) {
+      grid-column: 2;
+    }
+  }
+</style>
+
+<style is:global>
+  @page {
+    size: letter;
+    margin: 8mm;
+  }
+  @media screen {
+    .sheet {
+      display: none;
+    }
+  }
+  @media print {
+    body {
+      background: none;
+      min-height: 0;
+    }
+    .admin,
+    #toasts {
+      display: none;
+    }
+    .sheet {
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    .sheet__page {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      grid-auto-rows: 65mm;
+      padding: 0 0.5mm 0.5mm 0; /* espacio para la última línea de corte */
+      break-inside: avoid;
+    }
+    .sheet__page + .sheet__page {
+      break-before: page;
+    }
+    /* La línea punteada es por donde se recorta. */
+    .cupon {
+      padding: 3mm;
+      border: 0.25mm dashed #b9aea4;
+      margin: 0 -0.25mm -0.25mm 0;
+    }
+    .cupon__in {
+      height: 100%;
+      display: grid;
+      grid-template-columns: 1fr 30mm;
+      gap: 3mm;
+      align-items: center;
+      padding: 3mm 4mm;
+      border: 0.3mm solid var(--gold);
+      outline: 0.15mm solid var(--gold-soft);
+      outline-offset: -1.3mm;
+      border-radius: 2mm;
+      background: linear-gradient(135deg, var(--rose-50), var(--cream) 60%, #f6eedf);
+      color: var(--ink);
+      text-align: center;
+      line-height: 1.2;
+    }
+    .cupon__main,
+    .cupon__side {
+      display: grid;
+      justify-items: center;
+    }
+    .cupon__logo {
+      width: 34mm;
+      height: auto;
+      margin-bottom: 1.5mm;
+    }
+    .cupon__gift {
+      font: italic 400 13pt/1.1 var(--font-display);
+      color: var(--gold);
+    }
+    .cupon__percent {
+      font: 500 46pt/0.95 var(--font-display);
+      font-variant-numeric: lining-nums;
+    }
+    .cupon__percent small {
+      font-size: 24pt;
+    }
+    .cupon__when {
+      font-size: 8.5pt;
+    }
+    .cupon__qr {
+      width: 27mm;
+    }
+    .cupon__qr svg {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+    .cupon__code {
+      margin-top: 1mm;
+      font-size: 9.5pt;
+      font-weight: 500;
+      letter-spacing: 0.03em;
+      white-space: nowrap;
+    }
+    .cupon__once {
+      font-size: 7.5pt;
+      color: var(--ink-soft);
+    }
+  }
+</style>

@@ -2,24 +2,24 @@
 import { PUBLIC_STORE_NAME } from 'astro:env/client';
 import Icon from './Icon.astro';
 import CartDrawer from '../catalog/CartDrawer.astro';
-import { getActiveDrop } from '../../services/drop/drop.service';
+import { getStoreDrop } from '../../services/drop/drop.service';
 import { getMembershipSettings } from '../../services/membership/membership.service';
 
 // La opción "Vende con nosotras" solo aparece cuando la administradora la activa.
 // En páginas pre-renderizadas (404) no se consulta la base de datos.
 const [showJoin, drop] = Astro.isPrerendered
   ? [false, null]
-  : await Promise.all([getMembershipSettings().then((s) => s.enabled).catch(() => false), getActiveDrop()]);
+  : await Promise.all([getMembershipSettings().then((s) => s.enabled).catch(() => false), getStoreDrop()]);
 const onJoin = Astro.url.pathname === '/vende-con-nosotras';
 ---
 
 <header class="site-header">
   {
-    drop && (
-      <p class="drop-bar" data-drop-ends={drop.endsAt}>
+    drop && (drop.phase === 'open' || drop.phase === 'before') && (
+      <p class="drop-bar" data-drop-starts={drop.startsAt} data-drop-ends={drop.endsAt}>
         <span class="drop-bar__name">{drop.name}</span>
         <span>
-          Termina en <strong role="timer" data-countdown />
+          <span data-countdown-label>{drop.phase === 'before' ? 'Abre en' : 'Termina en'}</span> <strong role="timer" data-countdown />
         </span>
       </p>
     )

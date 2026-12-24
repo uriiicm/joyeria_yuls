@@ -12,7 +12,7 @@ import Icon from '../../components/ui/Icon.astro';
       <label class="switch-row">
         <span>
           <strong>Drop de temporada</strong>
-          <small class="muted">Muestra el aviso de entrada y la cuenta regresiva en la tienda.</small>
+          <small class="muted">Encendido, la tienda solo muestra joyas entre la apertura y el cierre. Apagado, el catálogo se ve siempre.</small>
         </span>
         <input type="checkbox" class="switch" name="enabled" />
       </label>
@@ -21,10 +21,14 @@ import Icon from '../../components/ui/Icon.astro';
         <input class="input" name="name" maxlength="60" placeholder="Ej. Colección Primavera" autocomplete="off" />
       </label>
       <label class="field">
+        <span>Abre el</span>
+        <input class="input" type="datetime-local" name="startsAt" />
+      </label>
+      <label class="field">
         <span>Termina el</span>
         <input class="input" type="datetime-local" name="endsAt" />
       </label>
-      <p class="muted small">Al terminar, el aviso y la cuenta desaparecen solos. Las piezas siguen en el catálogo.</p>
+      <p class="muted small">Antes de abrir y después de terminar, las clientas ven una página de espera sin joyas ni menú. Los cupones sirven mientras el drop está abierto y vencen al terminar.</p>
     </section>
     <div class="save-bar">
       <button class="btn btn--gold" type="submit" data-save-drop>Guardar drop</button>
@@ -217,6 +221,7 @@ import Icon from '../../components/ui/Icon.astro';
   interface Drop {
     enabled: boolean;
     name: string;
+    startsAt: number | null;
     endsAt: number | null;
   }
   const dropForm = $<HTMLFormElement>('[data-drop-form]');
@@ -227,16 +232,18 @@ import Icon from '../../components/ui/Icon.astro';
   function renderDrop(d: Drop) {
     dropInput('enabled').checked = d.enabled;
     dropInput('name').value = d.name;
+    dropInput('startsAt').value = d.startsAt ? toLocalInput(d.startsAt) : '';
     dropInput('endsAt').value = d.endsAt ? toLocalInput(d.endsAt) : '';
   }
 
   dropForm.addEventListener('submit', (e) => {
     e.preventDefault();
-    const ends = dropInput('endsAt').value;
+    const date = (field: string) => (dropInput(field).value ? new Date(dropInput(field).value).getTime() : null);
     const body: Drop = {
       enabled: dropInput('enabled').checked,
       name: dropInput('name').value,
-      endsAt: ends ? new Date(ends).getTime() : null,
+      startsAt: date('startsAt'),
+      endsAt: date('endsAt'),
     };
     busy($<HTMLButtonElement>('[data-save-drop]'), () =>
       api<{ settings: Drop }>('/api/drop', { method: 'PUT', body: JSON.stringify(body) }),

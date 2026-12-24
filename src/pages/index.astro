@@ -5,35 +5,43 @@ import SiteFooter from '../components/ui/SiteFooter.astro';
 import ProductCard from '../components/catalog/ProductCard.astro';
 import AddedToCartModal from '../components/catalog/AddedToCartModal.astro';
 import DropModal from '../components/catalog/DropModal.astro';
+import ComingSoon from '../components/catalog/ComingSoon.astro';
 import HeroVideo from '../components/catalog/HeroVideo.astro';
 import { listCatalog } from '../services/products/catalog.service';
-import { getActiveDrop } from '../services/drop/drop.service';
+import { getStoreDrop, isStoreClosed, storeCache } from '../services/drop/drop.service';
 import { CATEGORIES, type CatalogItem } from '../types/product';
 import { PUBLIC_STORE_NAME, PUBLIC_STORE_TAGLINE } from 'astro:env/client';
 
 export const prerender = false;
 
+const drop = await getStoreDrop();
+const closed = isStoreClosed(drop);
+
 let items: CatalogItem[] = [];
 let loadError = false;
 try {
-  items = await listCatalog();
+  // Cerrada, ni siquiera se leen las joyas: nada de ellas llega al navegador.
+  if (!closed) items = await listCatalog();
 } catch (err) {
   console.error('[catalog] list', err);
   loadError = true;
 }
 
 // Permite a una CDN (si hay) servir una copia por 60 s y renovarla en segundo plano.
-Astro.response.headers.set('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=600');
+Astro.response.headers.set('Cache-Control', closed ? 'no-store' : storeCache(drop));
 
-const drop = await getActiveDrop();
 const availableItems = items.filter((i) => i.availability === 'available');
 
 const presentCategories = CATEGORIES.filter((c) => items.some((i) => i.category === c));
-const description = `${PUBLIC_STORE_TAGLINE}. Descubre el catálogo de ${PUBLIC_STORE_NAME}: anillos, collares, aretes y más.`;
+const description = closed
+  ? `Algo nuevo está por llegar a ${PUBLIC_STORE_NAME}. Piezas únicas, por tiempo limitado.`
+  : `${PUBLIC_STORE_TAGLINE}. Descubre el catálogo de ${PUBLIC_STORE_NAME}: anillos, collares, aretes y más.`;
 ---
 
 <BaseLayout description={description} image={items[0]?.images[0]}>
   <link slot="head" rel="preload" as="image" href="/hero-poster.webp" fetchpriority="high" />
+  {closed ? <ComingSoon {...drop} /> : (
+  <Fragment>
   <SiteHeader />
 
   <main>
@@ -104,7 +112,9 @@ const description = `${PUBLIC_STORE_TAGLINE}. Descubre el catálogo de ${PUBLIC_
 
   <SiteFooter />
   <AddedToCartModal />
-  {drop && availableItems.length > 0 && <DropModal {...drop} items={availableItems} />}
+  {drop.phase === 'open' && availableItems.length > 0 && <DropModal name={drop.name} endsAt={drop.endsAt} items={availableItems} />}
+  </Fragment>
+  )}
 </BaseLayout>
 
 <script>

@@ -1,0 +1,249 @@
+---
+// Página de espera: antes de que abra el drop y después de que cierra. Sin joyas ni menú.
+// El banner de la tienda sale muy desenfocado porque la modelo lleva joyas puestas.
+import { PUBLIC_STORE_NAME } from 'astro:env/client';
+import type { StoreDrop } from '../../services/drop/drop.service';
+
+const { phase, name, startsAt, endsAt } = Astro.props as StoreDrop;
+const before = phase === 'before';
+const hints = before
+  ? [
+      ['Una sola de cada una', 'Ninguna pieza se repite. La que dejes ir, quizá la veas en alguien más.'],
+      ['Guardamos el secreto', 'Ni una foto, ni una pista. Las conocerás cuando el reloj llegue a cero.'],
+      ['Por tiempo limitado', null],
+    ]
+  : [
+      ['Lo que viste, ya fue', 'Cada drop dura unos días y sus piezas son únicas.'],
+      ['Algo se está preparando', 'Estamos eligiendo, una por una, las próximas joyas.'],
+      ['Vuelve pronto', 'La próxima cuenta regresiva empezará aquí, sin mucho aviso.'],
+    ];
+const units = [
+  ['d', 'días'],
+  ['h', 'horas'],
+  ['m', 'min'],
+  ['s', 'seg'],
+];
+---
+
+<main class="soon">
+  <div class="soon__bg" aria-hidden="true">
+    <img src="/hero-poster.webp" alt="" width="720" height="1280" decoding="async" />
+    {[...Array(14).keys()].map((i) => <i style={`left:${(i * 37 + 9) % 97}%;top:${(i * 53 + 6) % 92}%;animation-delay:${(i * 0.7) % 5}s`} />)}
+  </div>
+
+  <div class="soon__in container">
+    <img class="soon__logo" src="/logo.webp" alt={PUBLIC_STORE_NAME} width="900" height="262" />
+    <p class="soon__eyebrow">{before ? name : 'Hasta la próxima'}</p>
+    <h1>{before ? 'Algo está por brillar' : 'Este drop ya es historia'}</h1>
+    <p class="soon__lead">
+      {before ? 'Hay joyas esperando detrás de esta puerta. Todavía no podemos enseñártelas, pero ya falta menos.' : 'Las puertas se cerraron. Lo que viene todavía es un secreto.'}
+    </p>
+
+    {
+      before && (
+        <div class="soon__clock" role="timer" aria-label="Tiempo para que abra el drop" data-opens={startsAt} data-now={Date.now()}>
+          {units.map(([key, label]) => (
+            <div>
+              <strong data-unit={key}>--</strong>
+              <span>{label}</span>
+            </div>
+          ))}
+        </div>
+      )
+    }
+
+    <ul class="soon__hints">
+      {hints.map(([title, text]) => (
+        <li>
+          <h2>{title}</h2>
+          <p>
+            {text ?? (
+              <Fragment>
+                Abre: <b data-date={startsAt} />
+                <br />
+                Cierra: <b data-date={endsAt} />
+              </Fragment>
+            )}
+          </p>
+        </li>
+      ))}
+    </ul>
+  </div>
+</main>
+
+<script>
+  // Las fechas van en la hora de quien visita, no en la del servidor.
+  const fmt = new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
+  document.querySelectorAll<HTMLElement>('[data-date]').forEach((el) => (el.textContent = fmt.format(Number(el.dataset.date))));
+
+  const clock = document.querySelector<HTMLElement>('[data-opens]');
+  if (clock) {
+    // Se cuenta con el reloj del servidor: el del celular puede estar mal.
+    const offset = Number(clock.dataset.now) - Date.now();
+    const put = (unit: string, n: number) => (clock.querySelector(`[data-unit="${unit}"]`)!.textContent = String(n).padStart(2, '0'));
+    let timer = 0;
+    const tick = () => {
+      const left = Number(clock.dataset.opens) - (Date.now() + offset);
+      const s = Math.max(0, Math.ceil(left / 1000));
+      put('d', Math.floor(s / 86400));
+      put('h', Math.floor(s / 3600) % 24);
+      put('m', Math.floor(s / 60) % 60);
+      put('s', s % 60);
+      if (left > 0) return;
+      clearInterval(timer);
+      setTimeout(() => location.reload(), 1000); // Se abre la tienda.
+    };
+    timer = window.setInterval(tick, 1000);
+    tick();
+  }
+</script>
+
+<style>
+  .soon {
+    position: relative;
+    isolation: isolate;
+    display: grid;
+    align-items: center;
+    min-height: 100svh;
+    overflow: hidden;
+    background: #2b2420;
+    color: #fff;
+    text-align: center;
+  }
+  .soon__bg {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+  }
+  .soon__bg img {
+    position: absolute;
+    inset: -12%;
+    width: 124%;
+    height: 124%;
+    max-width: none;
+    object-fit: cover;
+    filter: blur(56px) saturate(1.3) brightness(0.6);
+    animation: drift 18s ease-in-out infinite alternate;
+  }
+  .soon__bg::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(ellipse at 50% 40%, rgb(30 22 18 / 0.35) 0%, rgb(30 22 18 / 0.78) 100%);
+  }
+  /* Destellos: lo único que se deja ver. */
+  .soon__bg i {
+    position: absolute;
+    z-index: 1;
+    width: 14px;
+    height: 14px;
+    background: radial-gradient(circle, #fff 0%, #ecd9b0 30%, transparent 70%);
+    clip-path: polygon(50% 0, 56% 44%, 100% 50%, 56% 56%, 50% 100%, 44% 56%, 0 50%, 44% 44%);
+    opacity: 0;
+    animation: twinkle 5s ease-in-out infinite;
+  }
+  .soon__in {
+    display: grid;
+    justify-items: center;
+    gap: 1rem;
+    padding-block: clamp(2.5rem, 7vh, 5rem);
+    animation: soon-in 1.2s var(--ease) both;
+  }
+  .soon__logo {
+    width: min(300px, 62vw);
+    height: auto;
+    margin-bottom: clamp(0.5rem, 3vh, 2rem);
+    filter: drop-shadow(0 2px 18px rgb(0 0 0 / 0.35)) brightness(1.15);
+  }
+  .soon__eyebrow {
+    font-size: 0.74rem;
+    font-weight: 500;
+    letter-spacing: 0.3em;
+    text-transform: uppercase;
+    color: #ecd9b0;
+    overflow-wrap: anywhere;
+  }
+  h1 {
+    font-size: clamp(2.5rem, 9vw, 4.4rem);
+    text-wrap: balance;
+  }
+  .soon__lead {
+    max-width: 44ch;
+    font-weight: 300;
+    font-size: clamp(1rem, 2.6vw, 1.12rem);
+    color: rgb(255 250 244 / 0.9);
+    text-wrap: pretty;
+  }
+  .soon__clock {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    width: min(100%, 520px);
+    margin-block: 1rem;
+    border-block: 1px solid rgb(236 217 176 / 0.4);
+  }
+  .soon__clock div {
+    display: grid;
+    gap: 0.2rem;
+    padding: 1rem 0.25rem;
+  }
+  .soon__clock div + div {
+    border-left: 1px solid rgb(236 217 176 / 0.2);
+  }
+  .soon__clock strong {
+    font: 500 clamp(2.3rem, 10vw, 3.6rem) / 1 var(--font-display);
+    font-variant-numeric: lining-nums tabular-nums;
+  }
+  .soon__clock span {
+    font-size: 0.74rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: #ecd9b0;
+  }
+  .soon__hints {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+    gap: 1.5rem 2.5rem;
+    width: min(100%, 940px);
+    margin: 0.5rem 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .soon__hints h2 {
+    font-size: 1.4rem;
+    color: #ecd9b0;
+    margin-bottom: 0.3rem;
+  }
+  .soon__hints p {
+    font-weight: 300;
+    font-size: 0.96rem;
+    color: rgb(255 250 244 / 0.85);
+    text-wrap: pretty;
+  }
+  .soon__hints b {
+    font-weight: 500;
+    color: #fff;
+  }
+  @keyframes drift {
+    to {
+      transform: scale(1.12) translateY(-3%);
+    }
+  }
+  @keyframes twinkle {
+    0%,
+    70%,
+    100% {
+      opacity: 0;
+      transform: scale(0.4);
+    }
+    85% {
+      opacity: 0.95;
+      transform: scale(1.3) rotate(20deg);
+    }
+  }
+  @keyframes soon-in {
+    from {
+      opacity: 0;
+      transform: translateY(14px);
+    }
+  }
+</style>

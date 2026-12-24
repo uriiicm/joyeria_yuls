@@ -7,6 +7,7 @@ import {
   PUBLIC_STORE_NAME,
   PUBLIC_WHATSAPP_NUMBER,
 } from 'astro:env/client';
+import { discountOf } from '../lib/utils/coupons';
 
 export interface CartItem {
   id: string;
@@ -84,7 +85,18 @@ export const removeFromCart = (id: string) => save(currentCart().filter((i) => i
 export const clearCart = () => save([]);
 
 export const cartCount = (items = currentCart()) => items.length;
-export const cartTotal = (items = currentCart()) => items.reduce((n, i) => n + i.price, 0);
+
+/** Cupón activo. Lo fija `client/coupon.ts` cuando el servidor lo confirma. */
+let discount: { code: string; percent: number } | null = null;
+export const currentDiscount = () => discount;
+export const setDiscount = (d: { code: string; percent: number } | null) => (discount = d && { code: d.code, percent: d.percent });
+
+export const cartSubtotal = (items = currentCart()) => items.reduce((n, i) => n + i.price, 0);
+/** Lo que paga la clienta, ya con el cupón. También cuenta para el envío gratis. */
+export const cartTotal = (items = currentCart()) => {
+  const subtotal = cartSubtotal(items);
+  return subtotal - (discount ? discountOf(subtotal, discount.percent) : 0);
+};
 
 /** Cuánto falta para el envío gratis (0 si ya aplica o si no hay promoción). */
 export const missingForFreeShipping = (items = currentCart()) =>
@@ -98,6 +110,10 @@ const productUrl = (item: CartItem) =>
 export function orderMessage(items = currentCart()): string {
   const total = cartTotal(items);
   const lines = items.map((i, n) => `${n + 1}. ${i.name}\n   Código: ${i.code}\n   Precio: ${formatMoney(i.price)}\n   ${productUrl(i)}`);
+  const subtotal = cartSubtotal(items);
+  const coupon = discount
+    ? [`Subtotal: ${formatMoney(subtotal)}`, `Cupón ${discount.code} (${discount.percent}%): -${formatMoney(subtotal - total)}`]
+    : [];
   const shipping =
     FREE_SHIPPING_MIN > 0 && total >= FREE_SHIPPING_MIN ? [`✓ Mi pedido supera ${formatMoney(FREE_SHIPPING_MIN)}: aplica envío gratis.`, ''] : [];
   return [
@@ -105,6 +121,7 @@ export function orderMessage(items = currentCart()): string {
     '',
     ...lines,
     '',
+    ...coupon,
     `Total: ${formatMoney(total)} (${items.length} ${items.length === 1 ? 'pieza' : 'piezas'})`,
     '',
     ...shipping,

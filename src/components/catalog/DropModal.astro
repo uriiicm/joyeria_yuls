@@ -40,7 +40,8 @@ const { name, endsAt, items } = Astro.props;
     } catch {
       // Sin almacenamiento disponible solo se repite al recargar.
     }
-    if (!seen) modal.showModal();
+    // Quien llega con el QR de su cupón ve primero su cupón en el carrito.
+    if (!seen && !new URLSearchParams(location.search).has('cupon')) modal.showModal();
     // Tocar fuera de la tarjeta la cierra.
     modal.addEventListener('click', (e) => e.target === modal && modal.close());
     modal.addEventListener('close', () => {
