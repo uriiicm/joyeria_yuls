@@ -4,7 +4,7 @@ import { PUBLIC_STORE_NAME } from 'astro:env/client';
 
 interface Props {
   title: string;
-  active?: 'dashboard' | 'products' | 'new' | 'settings';
+  active?: 'dashboard' | 'products' | 'new' | 'coupons' | 'settings';
 }
 const { title, active } = Astro.props;
 ---
@@ -36,6 +36,10 @@ const { title, active } = Astro.props;
       <a href="/admin/products" aria-current={active === 'products' ? 'page' : undefined}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10" /></svg>
         Joyas
+      </a>
+      <a href="/admin/coupons" aria-current={active === 'coupons' ? 'page' : undefined}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16v3.5a1.5 1.5 0 0 0 0 3V17H4v-3.5a1.5 1.5 0 0 0 0-3V7ZM14 7v2M14 11v2M14 15v2" /></svg>
+        Cupones
       </a>
       <a href="/admin/settings" aria-current={active === 'settings' ? 'page' : undefined}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="17" r="2" /></svg>
@@ -104,7 +108,7 @@ const { title, active } = Astro.props;
     inset: auto 0 0 0;
     z-index: 30;
     display: grid;
-    grid-template-columns: repeat(5, 1fr);
+    grid-template-columns: repeat(6, 1fr);
     padding: 0.4rem 0.5rem calc(0.4rem + env(safe-area-inset-bottom));
     background: rgb(255 253 249 / 0.94);
     backdrop-filter: blur(12px);

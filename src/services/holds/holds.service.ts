@@ -3,6 +3,7 @@
 import { adminDb } from '../firebase/firebase-admin.service';
 import { ApiError } from '../../lib/http';
 import { claim, extend, isActive, isMine, release, type Hold } from '../../lib/utils/holds';
+import { getStoreDrop, isStoreClosed } from '../drop/drop.service';
 import { getCatalogItem } from '../products/catalog.service';
 
 /** Lo que ve el navegador: nunca incluye el identificador de quien apartó. */
@@ -32,7 +33,8 @@ export async function listHolds(token: string): Promise<Record<string, PublicHol
 }
 
 export async function holdProduct(id: string, token: string): Promise<PublicHold> {
-  const item = await getCatalogItem(id);
+  const [item, drop] = await Promise.all([getCatalogItem(id), getStoreDrop()]);
+  if (isStoreClosed(drop)) throw new ApiError(409, 'El drop está cerrado. Espera a que abra para apartar piezas.', 'closed');
   if (item?.availability !== 'available') throw new ApiError(409, 'Esta pieza ya no está disponible.', 'sold_out');
   const now = Date.now();
   const hold = await change(id, (h) => claim(h, token, now));

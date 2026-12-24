@@ -1,5 +1,6 @@
 ---
 import Icon from '../ui/Icon.astro';
+import CouponBox from './CouponBox.astro';
 ---
 
 <div class="cart" data-cart hidden>
@@ -23,9 +24,15 @@ import Icon from '../ui/Icon.astro';
         <p>Tu carrito está vacío.</p>
         <button class="btn btn--ghost btn--sm" type="button" data-cart-close>Ver catálogo</button>
       </div>
+
+      <CouponBox />
     </div>
 
     <footer class="cart__foot" data-cart-foot>
+      <div class="cart__saving" data-cart-saving hidden>
+        <span>Antes <s data-cart-subtotal></s></span>
+        <span data-cart-discount></span>
+      </div>
       <div class="cart__total">
         <span>Total</span>
         <strong data-cart-total></strong>
@@ -45,12 +52,15 @@ import Icon from '../ui/Icon.astro';
     CART_EVENT,
     FREE_SHIPPING_MIN,
     cartCount,
+    cartSubtotal,
     cartTotal,
     currentCart,
+    currentDiscount,
     formatMoney,
     missingForFreeShipping,
     orderLink,
   } from '../../client/cart';
+  import { COUPON_EVENT, orderCoupon, refreshCoupon } from '../../client/coupon';
   import { clearAndRelease, extendForOrder, paintTimers, removeAndRelease } from '../../client/holds';
 
   const root = document.querySelector<HTMLElement>('[data-cart]')!;
@@ -62,6 +72,7 @@ import Icon from '../ui/Icon.astro';
   const shipping = root.querySelector<HTMLElement>('[data-shipping]')!;
   const shippingText = root.querySelector<HTMLElement>('[data-shipping-text]')!;
   const shippingBar = root.querySelector<HTMLElement>('[data-shipping-bar]')!;
+  const saving = root.querySelector<HTMLElement>('[data-cart-saving]')!;
   let lastFocus: Element | null = null;
 
   const esc = (v: string) =>
@@ -90,6 +101,12 @@ import Icon from '../ui/Icon.astro';
     empty.hidden = items.length > 0;
     foot.hidden = items.length === 0;
     total.textContent = formatMoney(cartTotal(items));
+    const discount = currentDiscount();
+    saving.hidden = !discount;
+    if (discount) {
+      saving.querySelector('[data-cart-subtotal]')!.textContent = formatMoney(cartSubtotal(items));
+      saving.querySelector('[data-cart-discount]')!.textContent = `Cupón ${discount.percent}%: -${formatMoney(cartSubtotal(items) - cartTotal(items))}`;
+    }
     order.href = orderLink(items) ?? '#';
 
     // Progreso hacia el envío gratis.
@@ -111,6 +128,7 @@ import Icon from '../ui/Icon.astro';
   function open() {
     lastFocus = document.activeElement;
     render();
+    void refreshCoupon();
     root.hidden = false;
     document.documentElement.classList.add('cart-open');
     requestAnimationFrame(() => root.classList.add('is-open'));
@@ -139,6 +157,7 @@ import Icon from '../ui/Icon.astro';
   order.addEventListener('click', (e) => {
     if (!currentCart().length) return e.preventDefault();
     extendForOrder();
+    orderCoupon();
   });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && !root.hidden) close();
@@ -146,6 +165,7 @@ import Icon from '../ui/Icon.astro';
   document.querySelectorAll('[data-cart-open]').forEach((b) => b.addEventListener('click', open));
   window.addEventListener('cart:open', open);
   window.addEventListener(CART_EVENT, render);
+  window.addEventListener(COUPON_EVENT, render);
   render();
 </script>
 
@@ -312,6 +332,14 @@ import Icon from '../ui/Icon.astro';
     padding: 3rem 1rem;
     color: var(--muted);
     text-align: center;
+  }
+  .cart__saving {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 1rem;
+    font-size: 0.9rem;
+    color: var(--ink-soft);
   }
   .cart__foot {
     display: grid;

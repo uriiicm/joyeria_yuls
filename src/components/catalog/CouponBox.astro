@@ -1,0 +1,121 @@
+---
+// Campo del cupón impreso. Solo va en el carrito: con el drop cerrado no se pueden poner códigos.
+---
+
+<form class="coupon" data-coupon-form>
+  <label for="coupon-code">¿Tienes un cupón?</label>
+  <div class="coupon__row">
+    <input class="input" id="coupon-code" name="code" placeholder="YULI-" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" required />
+    <button class="btn btn--ghost btn--sm" type="submit">Aplicar</button>
+  </div>
+</form>
+<div class="coupon coupon--on" data-coupon hidden>
+  <p aria-live="polite" data-coupon-text></p>
+  <p data-coupon-wait hidden>Se activa en <strong role="timer" data-coupon-timer></strong></p>
+  <button class="coupon__remove" type="button" data-coupon-remove>Quitar cupón</button>
+</div>
+
+<script>
+  import { COUPON_EVENT, applyCoupon, couponNow, currentCoupon, refreshCoupon, removeCoupon } from '../../client/coupon';
+  import { formatCountdown } from '../../client/drop';
+  import { busy, toast } from '../../client/ui';
+
+  const couponForm = document.querySelector<HTMLFormElement>('[data-coupon-form]')!;
+  const couponBox = document.querySelector<HTMLElement>('[data-coupon]')!;
+  const couponWait = couponBox.querySelector<HTMLElement>('[data-coupon-wait]')!;
+
+  const fmtDate = new Intl.DateTimeFormat('es-MX', { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
+
+  function renderCoupon() {
+    const c = currentCoupon();
+    couponForm.hidden = c !== null;
+    couponBox.hidden = c === null;
+    if (c) {
+      couponBox.querySelector('[data-coupon-text]')!.textContent =
+        c.phase === 'active'
+          ? `✓ Cupón ${c.code}: ${c.percent}% de descuento aplicado. Se usa una sola vez, al realizar tu pedido.`
+          : `✓ Tu cupón ${c.code} de ${c.percent}% es válido. ${c.changesAt ? `Se activa el ${fmtDate.format(c.changesAt)}` : 'Se activa cuando abra el próximo drop; pronto anunciaremos la fecha.'}`;
+      couponWait.hidden = c.phase !== 'waiting' || c.changesAt === null;
+      paintCoupon();
+    }
+  }
+
+  // Cuenta hacia la apertura; al abrir o cerrar el drop se vuelve a preguntar al servidor.
+  let checkedAt = 0;
+  function paintCoupon() {
+    const c = currentCoupon();
+    if (!c?.changesAt) return;
+    const left = c.changesAt - couponNow();
+    if (left > 0) couponBox.querySelector('[data-coupon-timer]')!.textContent = formatCountdown(left);
+    else if (Date.now() - checkedAt > 15_000) {
+      checkedAt = Date.now();
+      void refreshCoupon();
+    }
+  }
+
+  window.addEventListener(COUPON_EVENT, renderCoupon);
+  setInterval(paintCoupon, 1000);
+  couponForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const input = couponForm.elements.namedItem('code') as HTMLInputElement;
+    busy(couponForm.querySelector('button'), () => applyCoupon(input.value))
+      .then(() => (input.value = ''))
+      .catch((err: Error) => err.message !== 'busy' && toast(err.message, 'error', 6000));
+  });
+  couponBox.querySelector('[data-coupon-remove]')!.addEventListener('click', removeCoupon);
+
+  // El QR del cupón impreso abre la tienda con ?cupon=CÓDIGO.
+  const params = new URLSearchParams(location.search);
+  const scanned = params.get('cupon');
+  if (scanned) {
+    applyCoupon(scanned)
+      .catch((err: Error) => toast(err.message, 'error', 7000))
+      .finally(() => {
+        params.delete('cupon');
+        history.replaceState(null, '', `${location.pathname}${params.size ? `?${params}` : ''}`);
+        window.dispatchEvent(new CustomEvent('cart:open'));
+      });
+  } else void refreshCoupon();
+</script>
+
+<style>
+  .coupon {
+    display: grid;
+    gap: 0.45rem;
+    margin: 1rem 0;
+    font-size: 0.88rem;
+  }
+  .coupon__row {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0.5rem;
+    align-items: center;
+  }
+  .coupon__row .input {
+    text-transform: uppercase;
+  }
+  .coupon__row .input::placeholder {
+    color: var(--muted);
+  }
+  .coupon--on {
+    padding: 0.75rem 0.85rem;
+    border: 1px dashed var(--gold-soft);
+    border-radius: var(--radius-sm);
+    background: #fbf5ea;
+  }
+  .coupon--on strong {
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+  }
+  .coupon__remove {
+    justify-self: start;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    font-size: 0.82rem;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+</style>
