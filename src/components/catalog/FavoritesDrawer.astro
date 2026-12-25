@@ -1,0 +1,234 @@
+---
+import { PUBLIC_STORE_NAME } from 'astro:env/client';
+import Icon from '../ui/Icon.astro';
+---
+
+<dialog class="favs" data-favs data-store={PUBLIC_STORE_NAME} aria-labelledby="favs-title">
+  <div class="favs__panel">
+    <header class="favs__head">
+      <h2 id="favs-title">Tus favoritas</h2>
+      <button class="favs__x" type="button" data-favs-close aria-label="Cerrar favoritas"><Icon name="close" size={22} /></button>
+    </header>
+    <div class="favs__body">
+      <ul class="favs__list" data-favs-list></ul>
+      <div class="favs__empty" data-favs-empty>
+        <Icon name="heart" size={36} />
+        <p data-favs-message aria-live="polite"></p>
+        <button class="btn btn--ghost btn--sm" type="button" data-favs-close>Cerrar</button>
+      </div>
+    </div>
+    <footer class="favs__foot" data-favs-foot>
+      <p class="muted">Se envía una liga con estas joyas para que las vean en la tienda.</p>
+      <a class="btn btn--whatsapp btn--block" data-favs-share target="_blank" rel="noopener">
+        <Icon name="whatsapp" />
+        Compartir por WhatsApp
+      </a>
+    </footer>
+  </div>
+</dialog>
+
+<script>
+  import { formatMoney } from '../../client/cart';
+  import { FAVORITES_EVENT, currentFavorites, saveFavorites, toggleFavorite } from '../../client/favorites';
+  import { escapeHtml } from '../../client/ui';
+  import { favoritesList } from '../../lib/utils/favorites';
+
+  interface Item {
+    code: string;
+    name: string;
+    price: number;
+    image: string;
+    url: string;
+    available: boolean;
+  }
+
+  const root = document.querySelector<HTMLDialogElement>('[data-favs]')!;
+  const $ = <T extends HTMLElement>(s: string) => root.querySelector<T>(s)!;
+  let items: Item[] = [];
+  /** Texto cuando no hay joyas que mostrar. */
+  let message = '';
+
+  function render() {
+    const codes = currentFavorites();
+    document.querySelectorAll<HTMLElement>('[data-fav-count]').forEach((el) => {
+      el.textContent = String(codes.length);
+      el.hidden = codes.length === 0;
+    });
+    const shown = items.filter((i) => codes.includes(i.code));
+    $('[data-favs-list]').innerHTML = shown
+      .map(
+        (i) => `
+        <li class="favs__item">
+          <a href="${escapeHtml(i.url)}"><img src="${escapeHtml(i.image)}" alt="" width="72" height="72" onerror="this.onerror=null;this.src='/placeholder-jewelry.svg'" /></a>
+          <div class="favs__info">
+            <a class="favs__name" href="${escapeHtml(i.url)}">${escapeHtml(i.name)}</a>
+            <span>${escapeHtml(formatMoney(i.price))}</span>
+            ${i.available ? '' : '<span class="muted">Agotada</span>'}
+          </div>
+          <button type="button" class="favs__remove" data-remove="${escapeHtml(i.code)}" aria-label="Quitar ${escapeHtml(i.name)} de favoritas">Quitar</button>
+        </li>`,
+      )
+      .join('');
+    $('[data-favs-empty]').hidden = shown.length > 0;
+    $('[data-favs-foot]').hidden = shown.length === 0;
+    $('[data-favs-message]').textContent = codes.length ? message : 'Toca el corazón de una joya para guardarla aquí.';
+    const link = `${location.origin}/favoritos/${favoritesList(shown.map((i) => i.code))}`;
+    $<HTMLAnchorElement>('[data-favs-share]').href =
+      `https://wa.me/?text=${encodeURIComponent(`Mira mis joyas favoritas de ${root.dataset.store}:\n${link}`)}`;
+  }
+
+  async function load() {
+    const codes = currentFavorites();
+    if (!codes.length) return;
+    message = 'Cargando…';
+    render();
+    try {
+      const res = await fetch(`/api/favorites?list=${favoritesList(codes)}`);
+      if (!res.ok) throw new Error();
+      const data = (await res.json()) as { closed: boolean; items: Item[] };
+      items = data.items;
+      message = data.closed ? 'Tus favoritas siguen guardadas. Podrás verlas cuando abra la tienda.' : 'Tus favoritas ya no están en el catálogo.';
+      // Las que salieron del catálogo dejan de contarse, sin tocar las agregadas mientras cargaba.
+      if (!data.closed) saveFavorites(currentFavorites().filter((c) => !codes.includes(c) || items.some((i) => i.code === c)));
+    } catch {
+      message = 'No pudimos cargar tus favoritas. Revisa tu internet e intenta de nuevo.';
+    }
+    render();
+  }
+
+  document.querySelectorAll('[data-fav-open]').forEach((b) =>
+    b.addEventListener('click', () => {
+      render();
+      root.showModal();
+      document.documentElement.classList.add('cart-open');
+      void load();
+    }),
+  );
+  root.addEventListener('close', () => document.documentElement.classList.remove('cart-open'));
+  root.addEventListener('click', (e) => {
+    const target = e.target as HTMLElement;
+    const remove = target.closest<HTMLElement>('[data-remove]');
+    if (remove) return toggleFavorite(remove.dataset.remove!);
+    // Tocar fuera del panel lo cierra.
+    if (target === root || target.closest('[data-favs-close]')) root.close();
+  });
+  window.addEventListener(FAVORITES_EVENT, render);
+  render();
+</script>
+
+<style>
+  .favs {
+    width: min(420px, 100%);
+    height: 100dvh;
+    max-width: none;
+    max-height: none;
+    margin: 0 0 0 auto;
+    padding: 0;
+    border: 0;
+    background: var(--white-warm);
+    color: var(--ink);
+    box-shadow: var(--shadow-lg);
+  }
+  .favs[open] {
+    animation: favs-in 0.25s var(--ease);
+  }
+  .favs::backdrop {
+    background: rgb(61 53 49 / 0.35);
+  }
+  @keyframes favs-in {
+    from {
+      transform: translateX(100%);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .favs[open] {
+      animation: none;
+    }
+  }
+  .favs__panel {
+    height: 100%;
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+  }
+  .favs__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 1rem 1.25rem;
+    border-bottom: 1px solid var(--line);
+  }
+  .favs__head h2 {
+    font-size: 1.6rem;
+  }
+  .favs__x {
+    padding: 0.35rem;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--ink);
+    cursor: pointer;
+  }
+  .favs__body {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 0.5rem 1.25rem;
+  }
+  .favs__list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  /* Las filas se crean con JS (innerHTML): necesitan :global para recibir estilos. */
+  .favs__list :global(.favs__item) {
+    display: grid;
+    grid-template-columns: 72px 1fr auto;
+    gap: 0.85rem;
+    align-items: center;
+    padding: 0.85rem 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .favs__list :global(img) {
+    width: 72px;
+    height: 72px;
+    object-fit: cover;
+    border-radius: var(--radius-sm);
+    background: var(--beige-100);
+  }
+  .favs__list :global(.favs__info) {
+    display: grid;
+    gap: 0.1rem;
+    min-width: 0;
+    font-size: 0.92rem;
+  }
+  .favs__list :global(.favs__name) {
+    font-family: var(--font-display);
+    font-size: 1.1rem;
+    line-height: 1.2;
+  }
+  .favs__list :global(.favs__remove) {
+    padding: 0.6rem 0;
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    font-size: 0.78rem;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+  .favs__empty {
+    display: grid;
+    justify-items: center;
+    gap: 0.75rem;
+    padding: 3rem 1rem;
+    color: var(--muted);
+    text-align: center;
+  }
+  .favs__foot {
+    display: grid;
+    gap: 0.75rem;
+    padding: 1rem 1.25rem calc(1rem + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--line);
+    background: var(--cream);
+    font-size: 0.8rem;
+  }
+</style>

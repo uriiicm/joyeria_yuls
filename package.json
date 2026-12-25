@@ -13,6 +13,7 @@
     "set-admin": "node scripts/set-admin.mjs",
     "test:holds": "node scripts/test-holds.mjs",
     "test:coupons": "node scripts/test-coupons.mjs",
+    "test:favorites": "node scripts/test-favorites.mjs",
     "test:r2": "node --env-file=.env scripts/test-r2.mjs",
     "hf:estimate": "node --env-file=.env scripts/compare-higgsfield-models.mjs",
     "deploy:rules": "npx -y firebase-tools@latest deploy --only database",

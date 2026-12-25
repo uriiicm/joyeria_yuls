@@ -1,0 +1,53 @@
+---
+import Icon from '../ui/Icon.astro';
+
+interface Props {
+  code: string;
+  name: string;
+}
+const { code, name } = Astro.props;
+---
+
+<button class="fav" type="button" data-fav={code} aria-pressed="false" aria-label={`Guardar ${name} en favoritas`} title="Favorita">
+  <Icon name="heart" size={20} />
+</button>
+
+<script>
+  import { FAVORITES_EVENT, currentFavorites, toggleFavorite } from '../../client/favorites';
+
+  const buttons = document.querySelectorAll<HTMLButtonElement>('[data-fav]');
+  const sync = () => buttons.forEach((b) => b.setAttribute('aria-pressed', String(currentFavorites().includes(b.dataset.fav!))));
+  buttons.forEach((b) => b.addEventListener('click', () => toggleFavorite(b.dataset.fav!)));
+  window.addEventListener(FAVORITES_EVENT, sync);
+  sync();
+</script>
+
+<style>
+  .fav {
+    flex-shrink: 0;
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: 50%;
+    background: rgb(255 253 249 / 0.88);
+    color: var(--ink);
+    cursor: pointer;
+    transition: color 0.2s var(--ease);
+  }
+  .fav:hover {
+    color: var(--rose-600);
+  }
+  .fav:focus-visible {
+    outline: 2px solid var(--gold);
+    outline-offset: 2px;
+  }
+  .fav[aria-pressed='true'] {
+    color: var(--rose-600);
+  }
+  .fav[aria-pressed='true'] :global(path) {
+    fill: currentColor;
+  }
+</style>

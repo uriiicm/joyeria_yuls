@@ -2,6 +2,7 @@
 import { PUBLIC_STORE_NAME } from 'astro:env/client';
 import Icon from './Icon.astro';
 import CartDrawer from '../catalog/CartDrawer.astro';
+import FavoritesDrawer from '../catalog/FavoritesDrawer.astro';
 import { getStoreDrop } from '../../services/drop/drop.service';
 import { getMembershipSettings } from '../../services/membership/membership.service';
 
@@ -38,6 +39,10 @@ const onJoin = Astro.url.pathname === '/vende-con-nosotras';
           </a>
         )
       }
+      <button class="cart-btn" type="button" data-fav-open aria-label="Abrir favoritas">
+        <Icon name="heart" size={22} />
+        <span class="cart-btn__count" data-fav-count hidden>0</span>
+      </button>
       <button class="cart-btn" type="button" data-cart-open aria-label="Abrir carrito">
         <Icon name="cart" size={22} />
         <span class="cart-btn__count" data-cart-count hidden>0</span>
@@ -47,6 +52,7 @@ const onJoin = Astro.url.pathname === '/vende-con-nosotras';
 </header>
 
 <CartDrawer />
+<FavoritesDrawer />
 
 <script>
   import '../../client/drop';
@@ -143,13 +149,17 @@ const onJoin = Astro.url.pathname === '/vende-con-nosotras';
   .site-nav a.site-nav__join[aria-current='page'] {
     color: var(--gold);
   }
-  /* Celular: logo, dos enlaces y carrito deben caber sin encimarse. */
+  /* Celular: logo, dos enlaces, favoritas y carrito deben caber sin encimarse. */
   @media (max-width: 420px) {
     .brand img {
-      height: 34px;
+      height: 30px;
     }
     .site-nav {
-      gap: 0.8rem;
+      gap: 0.55rem;
+    }
+    .cart-btn {
+      width: 38px;
+      height: 38px;
     }
     .site-nav a {
       font-size: 0.74rem;

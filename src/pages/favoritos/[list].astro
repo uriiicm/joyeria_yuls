@@ -1,0 +1,78 @@
+---
+// Lista de favoritas compartida por WhatsApp: /favoritos/12-15-20
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import SiteHeader from '../../components/ui/SiteHeader.astro';
+import SiteFooter from '../../components/ui/SiteFooter.astro';
+import ProductCard from '../../components/catalog/ProductCard.astro';
+import AddedToCartModal from '../../components/catalog/AddedToCartModal.astro';
+import { getStoreDrop, isStoreClosed, storeCache } from '../../services/drop/drop.service';
+import { listFavorites } from '../../services/products/catalog.service';
+import { PUBLIC_STORE_NAME } from 'astro:env/client';
+
+export const prerender = false;
+
+const drop = await getStoreDrop();
+if (isStoreClosed(drop)) return new Response(null, { status: 302, headers: { Location: '/', 'Cache-Control': 'no-store' } });
+
+const items = await listFavorites(Astro.params.list ?? '');
+if (!items.length) return new Response(null, { status: 404, statusText: 'Not found' });
+
+Astro.response.headers.set('Cache-Control', storeCache(drop));
+const pieces = `${items.length} ${items.length === 1 ? 'pieza' : 'piezas'}`;
+---
+
+<BaseLayout
+  title="Lista de favoritas"
+  description={`${pieces} de ${PUBLIC_STORE_NAME}: ${items.map((i) => i.name).join(', ')}`.slice(0, 200)}
+  image={items[0]!.images[0]}
+  noindex
+>
+  <SiteHeader />
+
+  <main class="container shared">
+    <header class="shared__head">
+      <h1>Lista de favoritas</h1>
+      <p class="muted">{pieces}. Cada una es única: cuando alguien la pide, sale del catálogo.</p>
+    </header>
+    <div class="shared__grid">
+      {items.map((item, i) => <ProductCard item={item} eager={i < 4} />)}
+    </div>
+    <a class="btn btn--ghost" href="/#catalogo">Ver todo el catálogo</a>
+  </main>
+
+  <SiteFooter />
+  <AddedToCartModal />
+</BaseLayout>
+
+<style>
+  .shared {
+    padding-block: 2.5rem 4rem;
+    display: grid;
+    gap: 1.75rem;
+    justify-items: center;
+  }
+  .shared__head {
+    text-align: center;
+    display: grid;
+    gap: 0.5rem;
+  }
+  .shared__head h1 {
+    font-size: clamp(2.2rem, 7vw, 3rem);
+  }
+  .shared__grid {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: clamp(0.75rem, 2.5vw, 1.5rem);
+  }
+  @media (min-width: 640px) {
+    .shared__grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+  @media (min-width: 1024px) {
+    .shared__grid {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+</style>

@@ -7,6 +7,7 @@ import { getStoreDrop, isStoreClosed, storeCache } from '../../services/drop/dro
 import { getCatalogItem } from '../../services/products/catalog.service';
 import { AVAILABILITY_LABEL, formatPrice } from '../../lib/utils/format';
 import { whatsappLink } from '../../lib/utils/whatsapp';
+import FavoriteButton from '../../components/catalog/FavoriteButton.astro';
 import Icon from '../../components/ui/Icon.astro';
 import AddedToCartModal from '../../components/catalog/AddedToCartModal.astro';
 import { PUBLIC_CURRENCY, PUBLIC_FREE_SHIPPING_MIN, PUBLIC_SITE_URL, PUBLIC_STORE_NAME } from 'astro:env/client';
@@ -80,7 +81,10 @@ const jsonLd = {
 
       <section class="product__info fade-in">
         <p class="eyebrow">{item.category}</p>
-        <h1 class="product__name">{item.name}</h1>
+        <div class="product__title">
+          <h1 class="product__name">{item.name}</h1>
+          <FavoriteButton code={item.code} name={item.name} />
+        </div>
         <p class="product__code">Código {item.code}</p>
         <p class="product__price">{formatPrice(item.price)}</p>
         <span class={`badge badge--${item.availability}`}>{AVAILABILITY_LABEL[item.availability]}</span>
@@ -235,6 +239,13 @@ const jsonLd = {
     display: grid;
     gap: 0.75rem;
     justify-items: start;
+  }
+  .product__title {
+    width: 100%;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
   }
   .product__name {
     font-size: clamp(2rem, 6vw, 2.8rem);

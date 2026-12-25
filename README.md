@@ -273,14 +273,21 @@ En **Admin → Ajustes** se definen el nombre y las fechas de apertura y cierre 
 
 ## 7.3 Cupones impresos
 
-- En **Admin → Cupones**, **＋** genera uno o varios códigos únicos con su porcentaje. Se eligen y se imprimen (o se guardan como PDF) en hojas carta de 8, con un QR que abre la tienda con el código puesto. El QR usa `PUBLIC_SITE_URL` o, si falta, el dominio desde el que se imprime.
+- En **Admin → Cupones**, **＋** genera uno o varios códigos únicos con su porcentaje. Se eligen y se imprimen (o se guardan como PDF) en hojas carta de 8, con un QR que abre la tienda con el código puesto y, para quien no sepa escanearlo, la dirección de la tienda escrita. El QR y la dirección usan `PUBLIC_SITE_URL` o, si falta, el dominio desde el que se imprime.
 - Cada cupón sirve **una vez**, en el **drop abierto o, si no hay, en el próximo**, y vence cuando ese drop cierra. Cambiar las fechas del drop no invalida los ya impresos.
 - El descuento aplica a todo el carrito y el envío gratis se calcula sobre el total rebajado. Al tocar *Realizar pedido* el cupón pasa solo a **Usado**; esa clienta puede volver a abrir su pedido con descuento durante 30 minutos. Si la venta no se concreta, la administradora lo regresa a **Disponible**. Los usados y cancelados se pueden eliminar.
+- En cada cupón disponible, el botón de compartir crea un PDF solo de ese cupón, con el nombre de la nota ("Un regalo para…"), y al tocarlo abre la tienda con el código puesto. En celular abre el menú de compartir para elegir WhatsApp; en computadora descarga el PDF y abre WhatsApp para adjuntarlo. El diseño está en `src/client/coupon-pdf.ts`.
 - Las reglas están en `src/lib/utils/coupons.ts` y se prueban con `npm run test:coupons`.
+
+## 7.4 Favoritas
+
+- El corazón de cada joya la guarda en el navegador de la clienta (`localStorage`, `src/client/favorites.ts`, máximo 50). El corazón del encabezado abre la lista, con precio y disponibilidad al día.
+- **Compartir por WhatsApp** envía una liga como `/favoritos/12-15-20`: los números son los de los códigos `JOY-…`, así que no se guarda nada en el servidor ni vence. La liga muestra lo que había en la lista al compartirla. Con el drop cerrado lleva a la página de espera.
+- La conversión entre códigos y liga está en `src/lib/utils/favorites.ts` y se prueba con `npm run test:favorites`.
 
 ## 8. Endpoints
 
-Los endpoints `/api/*` requieren `Authorization: Bearer <Firebase ID token>` de la administradora, salvo `/api/holds`, `/api/coupons/check` y `/api/membership/apply`, que son públicos. Las respuestas de error tienen la forma `{ error, code }`.
+Los endpoints `/api/*` requieren `Authorization: Bearer <Firebase ID token>` de la administradora, salvo `/api/favorites`, `/api/holds`, `/api/coupons/check` y `/api/membership/apply`, que son públicos. Las respuestas de error tienen la forma `{ error, code }`.
 
 | Método | Ruta | Cuerpo | Respuesta |
 |---|---|---|---|
