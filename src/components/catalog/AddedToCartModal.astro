@@ -87,9 +87,9 @@ import Icon from '../ui/Icon.astro';
     close();
     window.dispatchEvent(new CustomEvent('cart:open'));
   });
-  // En el catálogo solo cierra (sin saltar de lugar); en el detalle lleva al catálogo.
+  // En el catálogo y en una lista de favoritas solo cierra (sin saltar de lugar); en el detalle lleva al catálogo.
   $('[data-added-continue]').addEventListener('click', (e) => {
-    if (location.pathname !== '/') return;
+    if (location.pathname.startsWith('/producto/')) return;
     e.preventDefault();
     close();
   });
