@@ -6,27 +6,34 @@ import { PUBLIC_STORE_NAME } from 'astro:env/client';
 <AdminLayout title="Cupones" active="coupons">
   <div class="head">
     <h1 class="page-title">Cupones</h1>
-    <button class="btn btn--gold add" type="button" aria-label="Generar cupones" aria-expanded="false" aria-controls="new-coupons" data-add>＋</button>
+    <button class="btn btn--gold add" type="button" aria-label="Generar cupones" aria-haspopup="dialog" data-add>＋</button>
   </div>
-  <p class="page-sub" data-drop-hint>Cada código sirve una sola vez, en el drop activo o en el próximo.</p>
+  <p class="page-sub">Cada código sirve una sola vez, en cualquier drop. No vence.</p>
 
-  <form class="card new" id="new-coupons" data-new hidden>
-    <div class="new__row">
+  <dialog class="modal" aria-labelledby="new-title" data-new-modal>
+    <form class="new" data-new>
+      <h2 id="new-title">Generar cupones</h2>
+      <div class="new__row">
+        <label class="field">
+          <span>Descuento (%)</span>
+          <input class="input" type="number" name="percent" min="1" max="90" step="1" inputmode="numeric" placeholder="15" required />
+        </label>
+        <label class="field">
+          <span>¿Cuántos?</span>
+          <input class="input" type="number" name="count" min="1" max="100" step="1" inputmode="numeric" value="1" required />
+        </label>
+      </div>
       <label class="field">
-        <span>Descuento (%)</span>
-        <input class="input" type="number" name="percent" min="1" max="90" step="1" inputmode="numeric" placeholder="15" required />
+        <span>Nota (opcional)</span>
+        <input class="input" name="note" maxlength="60" placeholder="Ej. Sra. Lupita" autocomplete="off" />
       </label>
-      <label class="field">
-        <span>¿Cuántos?</span>
-        <input class="input" type="number" name="count" min="1" max="100" step="1" inputmode="numeric" value="1" required />
-      </label>
-    </div>
-    <label class="field">
-      <span>Nota (opcional)</span>
-      <input class="input" name="note" maxlength="60" placeholder="Ej. Sra. Lupita" autocomplete="off" />
-    </label>
-    <button class="btn btn--gold" type="submit">Generar</button>
-  </form>
+      <p class="new__error" role="alert" data-new-error></p>
+      <div class="new__row">
+        <button class="btn btn--ghost" type="button" data-new-close>Cerrar</button>
+        <button class="btn btn--gold" type="submit">Generar</button>
+      </div>
+    </form>
+  </dialog>
 
   <div class="tools" data-tools hidden>
     <label class="check"><input type="checkbox" data-all /> Elegir disponibles</label>
@@ -50,7 +57,7 @@ import { PUBLIC_STORE_NAME } from 'astro:env/client';
           <p class="cupon__once">Un solo uso</p>
         </div>
         <p class="cupon__link">
-          ¿No puedes escanear? En tu celular entra a <strong data-site></strong> Toca el carrito y escribe tu código.
+          ¿No puedes escanear? En tu celular entra a <strong data-site></strong> Toca la bolsa y escribe tu código.
         </p>
       </div>
     </article>
@@ -70,7 +77,8 @@ import { PUBLIC_STORE_NAME } from 'astro:env/client';
   const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!;
   const list = $('[data-list]');
   const form = $<HTMLFormElement>('[data-new]');
-  const addBtn = $<HTMLButtonElement>('[data-add]');
+  const modal = $<HTMLDialogElement>('[data-new-modal]');
+  const formError = $('[data-new-error]');
   const printBtn = $<HTMLButtonElement>('[data-print]');
   const all = $<HTMLInputElement>('[data-all]');
 
@@ -79,23 +87,20 @@ import { PUBLIC_STORE_NAME } from 'astro:env/client';
   const chosen = new Set<string>();
 
   const canPrint = (c: AdminCoupon) => c.status === 'available';
-  const fmt = (ts: number, style: 'medium' | 'long' = 'medium') =>
-    new Intl.DateTimeFormat('es-MX', { dateStyle: style, ...(style === 'long' ? { timeStyle: 'short' } : {}) }).format(ts);
+  const fmt = (ts: number) => new Intl.DateTimeFormat('es-MX', { dateStyle: 'medium' }).format(ts);
 
   const row = (c: AdminCoupon) => {
-    const state = c.status in STATES ? c.status : 'available';
-    const badge = c.status === 'expired' ? '<span class="badge badge--archived">Vencido</span>' : '';
     return `
       <div class="coupon card is-${c.status}" data-code="${escapeHtml(c.code)}">
         <input type="checkbox" data-choose aria-label="Elegir ${escapeHtml(c.code)} para imprimir"${canPrint(c) ? '' : ' disabled'}${chosen.has(c.code) ? ' checked' : ''} />
         <div class="coupon__info">
-          <div class="coupon__code">${escapeHtml(c.code)} <b>${c.percent}%</b> ${badge}</div>
+          <div class="coupon__code">${escapeHtml(c.code)} <b>${c.percent}%</b></div>
           <small class="muted">Creado el ${escapeHtml(fmt(c.createdAt))}</small>
         </div>
         <input class="input coupon__note" data-note maxlength="60" placeholder="¿Para quién es?" aria-label="Nota de ${escapeHtml(c.code)}" value="${escapeHtml(c.note)}" />
         <select class="input coupon__state" data-state aria-label="Estado de ${escapeHtml(c.code)}">
           ${Object.entries(STATES)
-            .map(([v, label]) => `<option value="${v}"${v === state ? ' selected' : ''}>${label}</option>`)
+            .map(([v, label]) => `<option value="${v}"${v === c.status ? ' selected' : ''}>${label}</option>`)
             .join('')}
         </select>
         ${
@@ -132,35 +137,36 @@ import { PUBLIC_STORE_NAME } from 'astro:env/client';
   }
 
   async function load() {
-    const data = await api<{ coupons: AdminCoupon[]; phase: 'waiting' | 'active'; changesAt: number | null }>('/api/coupons/admin');
-    coupons = data.coupons;
-    $('[data-drop-hint]').innerHTML = data.changesAt
-      ? `Cada código sirve una sola vez. Los nuevos ${data.phase === 'active' ? 'ya funcionan y vencen' : 'se activan'} el ${escapeHtml(fmt(data.changesAt, 'long'))}`
-      : 'Cada código sirve una sola vez, en el próximo drop. Ponle fecha de apertura en <a class="link" href="/admin/settings">Ajustes</a>.';
+    ({ coupons } = await api<{ coupons: AdminCoupon[] }>('/api/coupons/admin'));
     render();
   }
   const showError = (err: Error) => void (err.message !== 'busy' && toast(err.message, 'error', 7000));
 
-  addBtn.addEventListener('click', () => {
-    form.hidden = !form.hidden;
-    addBtn.setAttribute('aria-expanded', String(!form.hidden));
-    if (!form.hidden) form.querySelector('input')!.focus();
+  $('[data-add]').addEventListener('click', () => {
+    formError.textContent = '';
+    modal.showModal();
   });
+  $('[data-new-close]').addEventListener('click', () => modal.close());
 
   form.addEventListener('submit', (e) => {
     e.preventDefault();
+    formError.textContent = '';
     const data = new FormData(form);
     const body = { percent: Number(data.get('percent')), count: Number(data.get('count')), note: data.get('note') };
-    busy(form.querySelector('button'), async () => {
+    busy(form.querySelector<HTMLButtonElement>('[type=submit]'), async () => {
       const { codes } = await api<{ codes: string[] }>('/api/coupons/admin', { method: 'POST', body: JSON.stringify(body) });
       // Los recién creados quedan elegidos: lo normal es imprimirlos enseguida.
       chosen.clear();
       codes.forEach((c) => chosen.add(c));
       form.reset();
-      addBtn.click();
+      modal.close();
       toast(codes.length === 1 ? 'Cupón generado.' : `${codes.length} cupones generados.`, 'success');
       await load();
-    }).catch(showError);
+    }).catch((err: Error) => {
+      // Con el modal abierto, el aviso normal quedaría detrás.
+      if (modal.open && err.message !== 'busy') formError.textContent = err.message;
+      else showError(err);
+    });
   });
 
   list.addEventListener('change', async (e) => {
@@ -285,11 +291,30 @@ import { PUBLIC_STORE_NAME } from 'astro:env/client';
     padding: 0;
     font-size: 1.3rem;
   }
+  .modal {
+    width: min(440px, calc(100% - 2rem));
+    margin: auto;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-lg);
+    background: var(--white-warm);
+    color: inherit;
+    box-shadow: var(--shadow-lg);
+  }
+  .modal::backdrop {
+    background: rgb(61 53 49 / 0.35);
+  }
+  .new__error {
+    color: var(--danger);
+    font-size: 0.9rem;
+  }
+  .new__error:empty {
+    display: none;
+  }
   .new {
     display: grid;
     gap: 0.9rem;
-    padding: 1.1rem;
-    margin-bottom: 1.25rem;
+    padding: 1.4rem 1.25rem;
   }
   .new__row {
     display: grid;
@@ -315,10 +340,6 @@ import { PUBLIC_STORE_NAME } from 'astro:env/client';
   .share-hint {
     margin-bottom: 0.75rem;
     font-size: 0.85rem;
-  }
-  .page-sub :global(.link) {
-    color: var(--gold);
-    text-decoration: underline;
   }
   input[type='checkbox'],
   .list :global([data-choose]) {
@@ -347,8 +368,7 @@ import { PUBLIC_STORE_NAME } from 'astro:env/client';
     color: var(--gold);
   }
   .list :global(.is-used .coupon__code),
-  .list :global(.is-cancelled .coupon__code),
-  .list :global(.is-expired .coupon__code) {
+  .list :global(.is-cancelled .coupon__code) {
     color: var(--muted);
   }
   .list :global(.coupon__icon) {

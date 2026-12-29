@@ -1,7 +1,7 @@
 // Drop de temporada: nombre y fechas de apertura y cierre que alimentan la barra superior y el modal de entrada.
 import { adminDb } from '../firebase/firebase-admin.service';
 import { ApiError } from '../../lib/http';
-import { closedAfterSave, dropPhase, type DropDates, type DropPhase } from '../../lib/utils/drop';
+import { dropPhase, type DropDates, type DropPhase } from '../../lib/utils/drop';
 
 export interface DropSettings extends DropDates {
   name: string;
@@ -16,7 +16,6 @@ export async function getDropSettings(): Promise<DropSettings> {
     name: typeof v.name === 'string' ? v.name : '',
     startsAt: typeof v.startsAt === 'number' ? v.startsAt : null,
     endsAt: typeof v.endsAt === 'number' ? v.endsAt : null,
-    closedEndsAt: typeof v.closedEndsAt === 'number' ? v.closedEndsAt : null,
   };
 }
 
@@ -59,8 +58,7 @@ export async function saveDropSettings(input: unknown): Promise<DropSettings> {
   if (body.enabled && (endsAt === null || endsAt <= Date.now())) throw new ApiError(400, 'La fecha de cierre debe ser futura.');
   if (body.enabled && (startsAt === null || startsAt >= endsAt!)) throw new ApiError(400, 'Pon la fecha de apertura, antes de la de cierre.');
 
-  const closedEndsAt = closedAfterSave(await getDropSettings(), { enabled: body.enabled, startsAt }, Date.now());
-  const settings: DropSettings = { enabled: body.enabled, name, startsAt, endsAt, closedEndsAt };
+  const settings: DropSettings = { enabled: body.enabled, name, startsAt, endsAt };
   await adminDb().ref(SETTINGS).set(settings);
   return settings;
 }

@@ -43,8 +43,8 @@ const onJoin = Astro.url.pathname === '/vende-con-nosotras';
         <Icon name="heart" size={22} />
         <span class="cart-btn__count" data-fav-count hidden>0</span>
       </button>
-      <button class="cart-btn" type="button" data-cart-open aria-label="Abrir carrito">
-        <Icon name="cart" size={22} />
+      <button class="cart-btn" type="button" data-cart-open aria-label="Abrir bolsa">
+        <Icon name="bag" size={22} />
         <span class="cart-btn__count" data-cart-count hidden>0</span>
       </button>
     </nav>
@@ -104,7 +104,7 @@ const onJoin = Astro.url.pathname === '/vende-con-nosotras';
   .site-nav__short {
     display: none;
   }
-  /* En celular no cabe el texto largo junto al logo y el carrito. */
+  /* En celular no cabe el texto largo junto al logo y la bolsa. */
   @media (max-width: 520px) {
     .site-nav__long {
       display: none;
@@ -149,7 +149,7 @@ const onJoin = Astro.url.pathname === '/vende-con-nosotras';
   .site-nav a.site-nav__join[aria-current='page'] {
     color: var(--gold);
   }
-  /* Celular: logo, dos enlaces, favoritas y carrito deben caber sin encimarse. */
+  /* Celular: logo, dos enlaces, favoritas y bolsa deben caber sin encimarse. */
   @media (max-width: 420px) {
     .brand img {
       height: 30px;

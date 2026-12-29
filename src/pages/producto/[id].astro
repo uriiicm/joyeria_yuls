@@ -26,7 +26,7 @@ Astro.response.headers.set('Cache-Control', storeCache(drop));
 
 const wa = whatsappLink(item);
 const soldOut = item.availability === 'sold_out';
-// Datos mínimos para el carrito del visitante (se guardan en su navegador).
+// Datos mínimos para la bolsa del visitante (se guardan en su navegador).
 const cartItem = {
   id: item.id,
   code: item.code,
@@ -122,8 +122,8 @@ const jsonLd = {
               </button>
             ) : (
               <button class="btn btn--whatsapp btn--block btn--buy" type="button" data-add-to-cart={JSON.stringify(cartItem)}>
-                <Icon name="cart" />
-                <span data-add-label>Agregar al carrito</span>
+                <Icon name="bag" />
+                <span data-add-label>Agregar a la bolsa</span>
               </button>
             )
           }
@@ -178,12 +178,12 @@ const jsonLd = {
     const item = JSON.parse(button.dataset.addToCart!) as CartItem;
     const label = button.querySelector<HTMLElement>('[data-add-label]')!;
 
-    // Si ya está en el carrito, el botón lo indica y abre el carrito.
+    // Si ya está en la bolsa, el botón lo indica y abre la bolsa.
     const sync = () => {
       const inCart = isInCart(item.id);
       const hold = getHold(item.id);
       const taken = hold?.mine === false;
-      label.textContent = inCart ? 'En tu carrito · Ver carrito' : taken ? 'Apartada por otra persona' : 'Agregar al carrito';
+      label.textContent = inCart ? 'En tu bolsa · Ver mi bolsa' : taken ? 'Apartada por otra persona' : 'Agregar a la bolsa';
       button.classList.toggle('is-in-cart', inCart);
       button.disabled = taken;
       holdBox?.classList.toggle('is-active', hold !== null);
@@ -307,7 +307,7 @@ const jsonLd = {
   .btn--buy.is-in-cart {
     --bg: var(--white-warm);
     --fg: #3f7156;
-    border-color: #bcd3c4;
+    border-color: #eadfd5;
   }
   .hold {
     width: 100%;
