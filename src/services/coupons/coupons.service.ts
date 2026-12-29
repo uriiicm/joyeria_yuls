@@ -2,7 +2,7 @@
 import { randomInt } from 'node:crypto';
 import { adminDb } from '../firebase/firebase-admin.service';
 import { ApiError } from '../../lib/http';
-import { canReopen, couponPhase, couponStatus, deleteFinished, makeCode, useForOrder, normalizeCode, type Coupon, type CouponStatus } from '../../lib/utils/coupons';
+import { canReopen, couponPhase, deleteFinished, makeCode, useForOrder, normalizeCode, type Coupon } from '../../lib/utils/coupons';
 import { getDropSettings } from '../drop/drop.service';
 
 export interface AdminCoupon {
@@ -10,7 +10,7 @@ export interface AdminCoupon {
   percent: number;
   note: string;
   createdAt: number;
-  status: CouponStatus;
+  status: Coupon['state'];
 }
 
 /** Lo que ve la clienta al escribir su código. */
@@ -37,14 +37,10 @@ function intBetween(v: unknown, min: number, max: number, message: string): numb
   return v;
 }
 
-export async function listCoupons(): Promise<{ coupons: AdminCoupon[]; phase: string; changesAt: number | null }> {
-  const [all, drop] = await Promise.all([allCoupons(), getDropSettings()]);
-  const now = Date.now();
-  const coupons = Object.entries(all)
-    .map(([code, c]) => ({ code, percent: c.percent, note: c.note ?? '', createdAt: c.createdAt, status: couponStatus(c, drop, now) }))
+export async function listCoupons(): Promise<AdminCoupon[]> {
+  return Object.entries(await allCoupons())
+    .map(([code, c]) => ({ code, percent: c.percent, note: c.note ?? '', createdAt: c.createdAt, status: c.state }))
     .sort((a, b) => b.createdAt - a.createdAt || a.code.localeCompare(b.code));
-  // Qué pasaría con un cupón creado en este momento.
-  return { coupons, ...couponPhase(now, drop, now) };
 }
 
 export async function createCoupons(input: unknown): Promise<string[]> {
@@ -90,9 +86,7 @@ export async function checkCoupon(input: unknown, token: string): Promise<Coupon
   if (!code || !coupon || coupon.state === 'cancelled') throw new ApiError(404, 'Ese código no existe. Revisa que esté bien escrito.', 'coupon');
   const now = Date.now();
   if (coupon.state === 'used' && !canReopen(coupon, token, now)) throw new ApiError(409, 'Ese cupón ya se usó.', 'coupon');
-  const { phase, changesAt } = couponPhase(coupon.createdAt, await getDropSettings(), now);
-  if (phase === 'expired') throw new ApiError(409, 'Ese cupón ya venció.', 'coupon');
-  return { now, code, percent: coupon.percent, phase, changesAt };
+  return { now, code, percent: coupon.percent, ...couponPhase(await getDropSettings(), now) };
 }
 
 /** Al tocar Realizar pedido: queda usado. */

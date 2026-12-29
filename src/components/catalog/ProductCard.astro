@@ -12,7 +12,7 @@ interface Props {
 const { item, eager = false } = Astro.props;
 const cover = item.thumbnails?.[0] ?? item.images[0];
 const available = item.availability === 'available';
-// Datos mínimos para agregar al carrito sin abrir el detalle.
+// Datos mínimos para agregar a la bolsa sin abrir el detalle.
 const cartItem = { id: item.id, code: item.code, name: item.name, price: item.price, image: cover ?? FALLBACK_IMAGE, url: `/producto/${item.id}` };
 const search = [item.name, item.code, item.category, item.apparentMaterial, item.style, ...item.colors]
   .join(' ')
@@ -55,13 +55,12 @@ const search = [item.name, item.code, item.category, item.apparentMaterial, item
   {
     available && (
       <button
-        class="product-card__cart"
+        class="btn btn--ghost product-card__cart"
         type="button"
         data-card-cart={JSON.stringify(cartItem)}
-        aria-label={`Agregar ${item.name} al carrito`}
-        title="Agregar al carrito"
       >
-        <Icon name="cart" size={18} />
+        <Icon name="bag" size={18} />
+        <span><span data-card-label>Agregar a la bolsa</span><span class="visually-hidden">: {item.name}</span></span>
       </button>
     )
   }
@@ -80,9 +79,8 @@ const search = [item.name, item.code, item.category, item.apparentMaterial, item
       const item = JSON.parse(b.dataset.cardCart!) as CartItem;
       const inCart = isInCart(item.id);
       b.classList.toggle('is-in-cart', inCart);
-      b.setAttribute('aria-label', inCart ? `${item.name} ya está en tu carrito. Ver carrito` : `Agregar ${item.name} al carrito`);
-      b.title = inCart ? 'En tu carrito' : 'Agregar al carrito';
       b.disabled = heldByOther(item.id);
+      b.querySelector('[data-card-label]')!.textContent = inCart ? '✓ Ver mi bolsa' : b.disabled ? 'Apartada' : 'Agregar a la bolsa';
     });
   };
   buttons.forEach((b) =>
@@ -102,9 +100,8 @@ const search = [item.name, item.code, item.category, item.apparentMaterial, item
 <style>
   .product-card {
     position: relative;
-  }
-  .product-card__link {
-    display: block;
+    display: flex;
+    flex-direction: column;
     height: 100%;
     background: var(--white-warm);
     border: 1px solid var(--line);
@@ -114,7 +111,10 @@ const search = [item.name, item.code, item.category, item.apparentMaterial, item
       box-shadow 0.35s var(--ease),
       transform 0.35s var(--ease);
   }
-  .product-card__link:hover {
+  .product-card__link {
+    flex: 1;
+  }
+  .product-card:hover {
     box-shadow: var(--shadow-lg);
     transform: translateY(-3px);
   }
@@ -171,50 +171,23 @@ const search = [item.name, item.code, item.category, item.apparentMaterial, item
     font-weight: 500;
     color: var(--ink);
   }
-  /* Deja espacio al botón del carrito, que va fuera del enlace (un botón no puede ir dentro de <a>). */
-  [data-availability='available'] .product-card__meta {
-    padding-right: 46px;
-  }
+  /* Va fuera del enlace: un botón no puede ir dentro de <a>. */
   .product-card__cart {
-    position: absolute;
-    right: 0.7rem;
-    bottom: 0.7rem;
-    display: grid;
-    place-items: center;
-    width: 38px;
-    height: 38px;
-    border-radius: 50%;
-    border: 1px solid var(--line);
-    background: var(--white-warm);
-    color: var(--ink);
-    cursor: pointer;
-    transition:
-      background 0.25s var(--ease),
-      color 0.25s var(--ease),
-      border-color 0.25s var(--ease);
+    margin: 0 0.95rem 0.95rem;
+    padding-inline: 0.5rem;
+    line-height: 1.15;
   }
   .product-card__fav {
     position: absolute;
     top: 0.5rem;
     right: 0.5rem;
   }
-  .product-card__cart:disabled,
-  .product-card__cart[aria-busy='true'] {
-    opacity: 0.45;
-    pointer-events: none;
-  }
   .product-card__cart:hover {
     background: var(--ink);
-    border-color: var(--ink);
     color: var(--white-warm);
-  }
-  .product-card__cart:focus-visible {
-    outline: 2px solid var(--gold);
-    outline-offset: 2px;
   }
   .product-card__cart.is-in-cart {
     background: #eef4ef;
-    border-color: #bcd3c4;
     color: #3f7156;
   }
   .product-card__status {
@@ -237,6 +210,14 @@ const search = [item.name, item.code, item.category, item.apparentMaterial, item
     }
     .product-card__body {
       padding: 0.7rem 0.75rem 0.85rem;
+    }
+    /* Dos columnas angostas: el texto importa más que el ícono. */
+    .product-card__cart {
+      margin: 0 0.6rem 0.7rem;
+      letter-spacing: 0;
+    }
+    .product-card__cart :global(svg) {
+      display: none;
     }
   }
 </style>

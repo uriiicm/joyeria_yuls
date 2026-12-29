@@ -7,8 +7,8 @@ import CouponBox from './CouponBox.astro';
   <div class="cart__backdrop" data-cart-close></div>
   <aside class="cart__panel" role="dialog" aria-modal="true" aria-labelledby="cart-title">
     <header class="cart__head">
-      <h2 id="cart-title">Tu carrito</h2>
-      <button class="cart__icon-btn" type="button" data-cart-close aria-label="Cerrar carrito">
+      <h2 id="cart-title">Tu bolsa</h2>
+      <button class="cart__icon-btn" type="button" data-cart-close aria-label="Cerrar bolsa">
         <Icon name="close" size={22} />
       </button>
     </header>
@@ -20,8 +20,8 @@ import CouponBox from './CouponBox.astro';
       </div>
       <ul class="cart__list" data-cart-list></ul>
       <div class="cart__empty" data-cart-empty>
-        <Icon name="cart" size={36} />
-        <p>Tu carrito está vacío.</p>
+        <Icon name="bag" size={36} />
+        <p>Tu bolsa está vacía.</p>
         <button class="btn btn--ghost btn--sm" type="button" data-cart-close>Ver catálogo</button>
       </div>
 
@@ -42,7 +42,7 @@ import CouponBox from './CouponBox.astro';
         <Icon name="whatsapp" />
         Realizar pedido
       </a>
-      <button class="cart__clear" type="button" data-cart-clear>Vaciar carrito</button>
+      <button class="cart__clear" type="button" data-cart-clear>Vaciar bolsa</button>
     </footer>
   </aside>
 </div>
@@ -92,7 +92,7 @@ import CouponBox from './CouponBox.astro';
           </div>
           <div class="cart__side">
             <span class="cart__unique">Apartada <b data-hold-timer="${esc(i.id)}"></b></span>
-            <button type="button" class="cart__remove" data-remove="${esc(i.id)}" aria-label="Quitar ${esc(i.name)} del carrito">Quitar</button>
+            <button type="button" class="cart__remove" data-remove="${esc(i.id)}" aria-label="Quitar ${esc(i.name)} de la bolsa">Quitar</button>
           </div>
         </li>`,
       )
@@ -152,7 +152,7 @@ import CouponBox from './CouponBox.astro';
     if (target.closest('[data-cart-close]')) close();
   });
   root.querySelector('[data-cart-clear]')!.addEventListener('click', () => {
-    if (confirm('¿Vaciar el carrito?')) clearAndRelease();
+    if (confirm('¿Vaciar la bolsa?')) clearAndRelease();
   });
   order.addEventListener('click', (e) => {
     if (!currentCart().length) return e.preventDefault();

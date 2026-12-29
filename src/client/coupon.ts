@@ -57,7 +57,7 @@ export function removeCoupon() {
   set(null);
 }
 
-/** Vuelve a revisar el cupón guardado: pudo activarse, vencer o usarse. */
+/** Vuelve a revisar el cupón guardado: pudo activarse o usarse. */
 export async function refreshCoupon(): Promise<void> {
   let code = coupon?.code ?? null;
   try {

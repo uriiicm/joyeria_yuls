@@ -1,5 +1,5 @@
 // Cupones impresos (solo administradora).
-//   GET → { coupons, phase, changesAt }   POST { percent, count, note? } → 201 { codes }
+//   GET → { coupons }   POST { percent, count, note? } → 201 { codes }
 //   PATCH { code, state?, note? } → { ok }   DELETE { code } → { ok } (solo usados o cancelados)
 import { handler, json, readJson } from '../../../lib/http';
 import { requireAdmin } from '../../../services/auth/auth.service';
@@ -9,7 +9,7 @@ export const prerender = false;
 
 export const GET = handler(async ({ request }) => {
   await requireAdmin(request);
-  return json(await listCoupons());
+  return json({ coupons: await listCoupons() });
 });
 
 export const POST = handler(async ({ request }) => {

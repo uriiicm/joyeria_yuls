@@ -80,7 +80,7 @@ catalog/{id}         Proyección pública (solo productos publicados con precio)
 
 counters/productCode Contador del código. Solo el servidor.
 
-settings/drop        { enabled, name, startsAt, endsAt, closedEndsAt }  Drop de temporada. Solo el servidor.
+settings/drop        { enabled, name, startsAt, endsAt }  Drop de temporada. Solo el servidor.
 coupons/{código}     { percent, note, createdAt, state, order: { token, until } }  Cupón impreso. Solo el servidor.
 holds/{id}           { token, until, ordered }  Apartado temporal. Solo el servidor; vence por fecha, sin tareas programadas.
 ```
@@ -255,13 +255,13 @@ Lo recomendable es generar 2 o 3 joyas reales con cada modelo y comparar la fide
 
 ---
 
-## 7.1 Carrito y pedidos por WhatsApp
+## 7.1 Bolsa y pedidos por WhatsApp
 
-- Cada joya es una **pieza única**: en el detalle, **Agregar al carrito** la agrega una sola vez. Si ya está en el carrito, el botón cambia a "En tu carrito · Ver carrito".
+- Cada joya es una **pieza única**: en el detalle, **Agregar a la bolsa** (también en cada tarjeta del catálogo) la agrega una sola vez. Si ya está en la bolsa, el botón cambia a "En tu bolsa · Ver mi bolsa".
 - Al agregar una joya aparece un aviso con dos mensajes: que es pieza única y cuánto falta para el **envío gratis**. El mínimo se configura con `PUBLIC_FREE_SHIPPING_MIN` (por defecto 500; con 0 se desactiva).
 - El detalle muestra un aviso real de urgencia: "Pieza única: solo hay una disponible".
-- El carrito no tiene cantidades. Cada pieza lleva la etiqueta "Pieza única" y un enlace para quitarla, y arriba hay una barra de progreso hacia el envío gratis.
-- El carrito vive solo en el navegador del cliente (`localStorage`, `src/client/cart.ts`). No guarda datos personales en el servidor ni procesa pagos.
+- La bolsa no tiene cantidades. Cada pieza lleva la etiqueta "Pieza única" y un enlace para quitarla, y arriba hay una barra de progreso hacia el envío gratis.
+- La bolsa vive solo en el navegador del cliente (`localStorage`, `src/client/cart.ts`). No guarda datos personales en el servidor ni procesa pagos.
 - **Realizar pedido** abre `wa.me/<PUBLIC_WHATSAPP_NUMBER>` con el pedido ya escrito: nombre, código, precio y enlace de cada pieza, el total y, si aplica, la nota de envío gratis. El cliente solo toca *Enviar*.
 - Las joyas agotadas no se pueden agregar.
 - Al agregar una pieza, el servidor la **aparta 5 minutos** para esa visitante y las demás la ven como "Apartada". Al tocar *Realizar pedido* el apartado se amplía **una sola vez a 30 minutos**; si no se marca como agotada en ese tiempo, vuelve a estar disponible.
@@ -274,8 +274,8 @@ En **Admin → Ajustes** se definen el nombre y las fechas de apertura y cierre 
 ## 7.3 Cupones impresos
 
 - En **Admin → Cupones**, **＋** genera uno o varios códigos únicos con su porcentaje. Se eligen y se imprimen (o se guardan como PDF) en hojas carta de 8, con un QR que abre la tienda con el código puesto y, para quien no sepa escanearlo, la dirección de la tienda escrita. El QR y la dirección usan `PUBLIC_SITE_URL` o, si falta, el dominio desde el que se imprime.
-- Cada cupón sirve **una vez**, en el **drop abierto o, si no hay, en el próximo**, y vence cuando ese drop cierra. Cambiar las fechas del drop no invalida los ya impresos.
-- El descuento aplica a todo el carrito y el envío gratis se calcula sobre el total rebajado. Al tocar *Realizar pedido* el cupón pasa solo a **Usado**; esa clienta puede volver a abrir su pedido con descuento durante 30 minutos. Si la venta no se concreta, la administradora lo regresa a **Disponible**. Los usados y cancelados se pueden eliminar.
+- Cada cupón sirve **una vez**, en **cualquier drop abierto**, y no vence.
+- El descuento aplica a toda la bolsa y el envío gratis se calcula sobre el total rebajado. Al tocar *Realizar pedido* el cupón pasa solo a **Usado**; esa clienta puede volver a abrir su pedido con descuento durante 30 minutos. Si la venta no se concreta, la administradora lo regresa a **Disponible**. Los usados y cancelados se pueden eliminar.
 - En cada cupón disponible, el botón de compartir crea un PDF solo de ese cupón, con el nombre de la nota ("Un regalo para…"), y al tocarlo abre la tienda con el código puesto. En celular abre el menú de compartir para elegir WhatsApp; en computadora descarga el PDF y abre WhatsApp para adjuntarlo. El diseño está en `src/client/coupon-pdf.ts`.
 - Las reglas están en `src/lib/utils/coupons.ts` y se prueban con `npm run test:coupons`.
 
@@ -301,7 +301,7 @@ Los endpoints `/api/*` requieren `Authorization: Bearer <Firebase ID token>` de 
 | GET | `/api/holds` | — | `{ now, holds }` (público) |
 | POST | `/api/holds` | `{ id }` | `{ now, hold }` o `409` (público) |
 | PUT · DELETE | `/api/holds` | `{ ids[] }` | `{ ok: true }` (público) |
-| GET · POST · PATCH · DELETE | `/api/coupons/admin` | POST: `{ percent, count, note? }` · PATCH: `{ code, state?, note? }` · DELETE: `{ code }` | `{ coupons, phase, changesAt }` · `201 { codes }` · `{ ok }` |
+| GET · POST · PATCH · DELETE | `/api/coupons/admin` | POST: `{ percent, count, note? }` · PATCH: `{ code, state?, note? }` · DELETE: `{ code }` | `{ coupons }` · `201 { codes }` · `{ ok }` |
 | POST · PUT | `/api/coupons/check` | `{ code }` | `{ now, code, percent, phase, changesAt }`, `404` o `409` (público) |
 
 Códigos HTTP:
@@ -370,7 +370,7 @@ npm start         # arranca el servidor compilado (usa HOST y PORT)
 5. Cada commit a `main` despliega automáticamente.
 
 ### Imágenes
-Las imágenes generadas se guardan ya optimizadas en R2: un WebP de hasta 1600 px para el detalle y una miniatura de 600 px para tarjetas y carrito. Por eso no hace falta un servicio de imágenes del hosting. Para convertir imágenes antiguas en PNG:
+Las imágenes generadas se guardan ya optimizadas en R2: un WebP de hasta 1600 px para el detalle y una miniatura de 600 px para tarjetas y bolsa. Por eso no hace falta un servicio de imágenes del hosting. Para convertir imágenes antiguas en PNG:
 ```bash
 npm run images:optimize            # vista previa
 npm run images:optimize -- --apply # convierte (conserva los originales)

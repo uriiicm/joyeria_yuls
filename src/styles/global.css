@@ -160,7 +160,7 @@ p {
 .btn--ghost {
   --bg: transparent;
   --fg: var(--ink);
-  border-color: var(--beige-200);
+  border-color: #eadfd5;
 }
 .btn--ghost:hover {
   background: var(--white-warm);
