@@ -55,7 +55,7 @@ const search = [item.name, item.code, item.category, item.apparentMaterial, item
   {
     available && (
       <button
-        class="btn btn--ghost product-card__cart"
+        class="btn btn--ghost btn--bag product-card__cart"
         type="button"
         data-card-cart={JSON.stringify(cartItem)}
       >
@@ -184,7 +184,6 @@ const search = [item.name, item.code, item.category, item.apparentMaterial, item
   }
   .product-card__cart:hover {
     background: var(--ink);
-    color: var(--white-warm);
   }
   .product-card__cart.is-in-cart {
     background: #eef4ef;
@@ -211,13 +210,9 @@ const search = [item.name, item.code, item.category, item.apparentMaterial, item
     .product-card__body {
       padding: 0.7rem 0.75rem 0.85rem;
     }
-    /* Dos columnas angostas: el texto importa más que el ícono. */
     .product-card__cart {
       margin: 0 0.6rem 0.7rem;
       letter-spacing: 0;
-    }
-    .product-card__cart :global(svg) {
-      display: none;
     }
   }
 </style>
