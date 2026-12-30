@@ -4,7 +4,7 @@ import { randomInt } from 'node:crypto';
 import { alreadyWon, arrange, claimedCount, claimProblem, claimSpot } from '../src/lib/utils/hunt.ts';
 
 const ids = Array.from({ length: 30 }, (_, i) => `joya-${i}`);
-const base = { enabled: true, icon: 'mariposa', percent: 10, total: 20 };
+const base = { round: '1', enabled: true, icon: 'mariposa', percent: 10, total: 20 };
 const spotsOf = (h) => Object.keys(h.spots);
 
 let h = arrange(base, ids, randomInt);

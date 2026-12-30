@@ -9,16 +9,18 @@ export interface HuntSpot {
   y: number;
 }
 
-/** Registro en `hunt`. Cada vez que se activa empieza una ronda nueva, sin participantes. */
+/** Registro en `hunt`. Cada vez que se activa empieza un lanzamiento nuevo, sin participantes. */
 export interface Hunt {
+  /** Lanzamiento al que pertenece, en `huntRounds/{round}`. */
+  round: string;
   enabled: boolean;
   icon: HuntIcon;
   percent: number;
-  /** Cupones de la ronda. */
+  /** Cupones del lanzamiento. */
   total: number;
   /** Joyas que esconden un ícono en este momento. */
   spots?: Record<string, HuntSpot>;
-  /** Quién ya ganó en esta ronda, por teléfono. */
+  /** Quién ya ganó en este lanzamiento, por teléfono. */
   claims?: Record<string, { token: string; code: string }>;
 }
 

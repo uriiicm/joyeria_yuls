@@ -4,7 +4,7 @@ import { PUBLIC_STORE_NAME } from 'astro:env/client';
 
 interface Props {
   title: string;
-  active?: 'dashboard' | 'products' | 'new' | 'coupons' | 'settings';
+  active?: 'dashboard' | 'products' | 'new' | 'coupons' | 'dynamics' | 'settings';
 }
 const { title, active } = Astro.props;
 ---
@@ -40,6 +40,10 @@ const { title, active } = Astro.props;
       <a href="/admin/coupons" aria-current={active === 'coupons' ? 'page' : undefined}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16v3.5a1.5 1.5 0 0 0 0 3V17H4v-3.5a1.5 1.5 0 0 0 0-3V7ZM14 7v2M14 11v2M14 15v2" /></svg>
         Cupones
+      </a>
+      <a href="/admin/dynamics" aria-current={active === 'dynamics' ? 'page' : undefined}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 11h14v9H5v-9ZM3.5 7.5h17V11h-17V7.5ZM12 7.5V20M12 7.5C10 7.5 7.5 6.8 7.5 5S10.5 3 12 7.5C13.5 3 16.5 3.200 16.5 5S14 7.5 12 7.5Z" /></svg>
+        Dinámicas
       </a>
       <a href="/admin/settings" aria-current={active === 'settings' ? 'page' : undefined}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="17" r="2" /></svg>
@@ -108,7 +112,7 @@ const { title, active } = Astro.props;
     inset: auto 0 0 0;
     z-index: 30;
     display: grid;
-    grid-template-columns: repeat(6, 1fr);
+    grid-template-columns: repeat(7, 1fr);
     padding: 0.4rem 0.5rem calc(0.4rem + env(safe-area-inset-bottom));
     background: rgb(255 253 249 / 0.94);
     backdrop-filter: blur(12px);
@@ -118,7 +122,7 @@ const { title, active } = Astro.props;
     .admin-nav {
       inset: auto 50% 18px auto;
       transform: translateX(50%);
-      width: 600px;
+      width: 680px;
       border: 1px solid var(--line);
       border-radius: 999px;
       box-shadow: var(--shadow);
@@ -132,6 +136,13 @@ const { title, active } = Astro.props;
     font-size: 0.7rem;
     letter-spacing: 0.06em;
     color: var(--muted);
+  }
+  /* Siete secciones: en celular las etiquetas van más juntas para no encimarse. */
+  @media (max-width: 480px) {
+    .admin-nav a {
+      font-size: 0.66rem;
+      letter-spacing: 0;
+    }
   }
   .admin-nav a[aria-current='page'] {
     color: var(--ink);
@@ -215,6 +226,76 @@ const { title, active } = Astro.props;
   .list {
     display: grid;
     gap: 0.6rem;
+  }
+  /* ---------- Ajustes y dinámicas ---------- */
+  .admin .block {
+    padding: 1.1rem 1.1rem 1.2rem;
+    display: grid;
+    gap: 0.6rem;
+  }
+  .admin .block h2 {
+    font-size: 1.45rem;
+  }
+  .admin .small {
+    font-size: 0.85rem;
+  }
+  .switch-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    cursor: pointer;
+  }
+  .switch-row span {
+    display: grid;
+    gap: 0.15rem;
+  }
+  .switch-row small {
+    font-size: 0.82rem;
+  }
+  /* Interruptor tipo iOS sobre un checkbox nativo (accesible con teclado y lector de pantalla). */
+  .switch {
+    appearance: none;
+    flex-shrink: 0;
+    position: relative;
+    width: 50px;
+    height: 30px;
+    margin: 0;
+    border-radius: 999px;
+    background: var(--beige-200);
+    cursor: pointer;
+    transition: background 0.2s var(--ease);
+  }
+  .switch::after {
+    content: '';
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.2);
+    transition: transform 0.2s var(--ease);
+  }
+  .switch:checked {
+    background: var(--success);
+  }
+  .switch:checked::after {
+    transform: translateX(20px);
+  }
+  .switch:focus-visible {
+    outline: 2px solid var(--gold);
+    outline-offset: 2px;
+  }
+  .save-bar {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.9rem;
+  }
+  .save-bar [hidden] {
+    display: none;
   }
   .empty-state {
     text-align: center;
