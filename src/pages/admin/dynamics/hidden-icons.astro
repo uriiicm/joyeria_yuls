@@ -90,7 +90,7 @@ import { HUNT_ICONS } from '../../../lib/utils/hunt';
     input('percent').value = String(h.percent);
     const status = $('[data-hunt-status]');
     status.hidden = !h.enabled;
-    status.textContent = `${h.claimed} de ${h.total} cupones entregados. Hay ${h.hidden.length} ${h.hidden.length === 1 ? 'ícono escondido' : 'íconos escondidos'}.`;
+    status.textContent = `${h.claimed} de ${h.total} cupones entregados. Hay ${h.hidden.length} ${h.hidden.length === 1 ? 'ícono escondido' : 'íconos escondidos'} ahora${h.total - h.claimed > h.hidden.length ? '; al encontrar uno, aparece en otra joya' : ''}.`;
     $('[data-hunt-hidden]').hidden = !h.hidden.length;
     $('[data-hunt-spots]').innerHTML = h.hidden
       .map((i) => `<li><a href="/producto/${escapeHtml(i.id)}" target="_blank" rel="noopener">${escapeHtml(i.name)}</a> <small class="muted">${escapeHtml(i.code)}</small></li>`)
