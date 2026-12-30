@@ -178,6 +178,17 @@ p {
   --bg: #4f8a6a;
   --fg: #fff;
 }
+/* "Agregar a la bolsa", en las tarjetas y en el detalle. */
+.btn--bag {
+  --fg: #c0a75a;
+  border-radius: 10px;
+}
+/* El ícono solo va en computadora: cubre teléfonos en vertical, en horizontal y con "ver como escritorio". */
+@media (max-width: 767px), (max-height: 500px) and (orientation: landscape), (pointer: coarse) {
+  .btn--bag svg {
+    display: none;
+  }
+}
 .btn--block {
   width: 100%;
 }
