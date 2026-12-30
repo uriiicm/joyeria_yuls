@@ -1,9 +1,9 @@
 // Dinámica de íconos escondidos (solo administradora).
 //   GET → { hunt, rounds }   PUT { enabled, name, icon, percent, total } → { hunt }
-//   DELETE { round, phone } → borra los datos de una persona
+//   DELETE { round, phone } → borra a una persona; { round }, un lanzamiento; { all: true }, todos los terminados
 import { handler, json, readJson } from '../../../lib/http';
 import { requireAdmin } from '../../../services/auth/auth.service';
-import { deleteHuntPerson, getAdminHunt, listHuntRounds, saveHunt } from '../../../services/hunt/hunt.service';
+import { deleteHuntHistory, getAdminHunt, listHuntRounds, saveHunt } from '../../../services/hunt/hunt.service';
 
 export const prerender = false;
 
@@ -20,6 +20,6 @@ export const PUT = handler(async ({ request }) => {
 
 export const DELETE = handler(async ({ request }) => {
   await requireAdmin(request);
-  await deleteHuntPerson(await readJson(request));
+  await deleteHuntHistory(await readJson(request));
   return json({ ok: true });
 });
