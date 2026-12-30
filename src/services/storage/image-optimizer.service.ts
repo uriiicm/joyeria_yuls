@@ -28,3 +28,9 @@ export async function optimizeForCatalog(input: Uint8Array): Promise<OptimizedIm
   const thumb = await toWebp(full.bytes, THUMB_MAX, 78);
   return { full, thumb };
 }
+
+/** Fondo de una historia: llena 1080 × 1920, recortando lo que sobre. */
+export async function optimizeForStory(input: Uint8Array): Promise<Uint8Array> {
+  const data = await sharp(input, { limitInputPixels: 40_000_000 }).rotate().resize(1080, 1920, { fit: 'cover' }).webp({ quality: 88, effort: 4 }).toBuffer();
+  return new Uint8Array(data);
+}

@@ -56,6 +56,13 @@ export default defineConfig({
         values: ['marketing-studio/image', 'alibaba/qwen-image-3/edit'],
         default: 'marketing-studio/image',
       }),
+      // Modelo para las imágenes de Admin → Contenido: crea la escena desde cero, sin foto de referencia.
+      HIGGSFIELD_CONTENT_MODEL: envField.enum({
+        context: 'server',
+        access: 'secret',
+        values: ['meta/muse-image-2.0/text-to-image', 'marketing-studio/image'],
+        default: 'meta/muse-image-2.0/text-to-image',
+      }),
     },
   },
 });
