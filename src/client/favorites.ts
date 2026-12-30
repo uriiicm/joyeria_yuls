@@ -4,6 +4,8 @@ import { toast } from './ui';
 
 const KEY = 'joyeria-favorites-v1';
 export const FAVORITES_EVENT = 'favorites:change';
+/** Solo cuando la visitante guarda una joya; se emite después de FAVORITES_EVENT. */
+export const FAVORITE_ADDED_EVENT = 'favorites:added';
 
 function read(): string[] {
   try {
@@ -32,6 +34,7 @@ export function toggleFavorite(code: string) {
   if (codes.includes(code)) return saveFavorites(codes.filter((c) => c !== code));
   if (codes.length >= MAX_FAVORITES) return toast(`Tu lista admite hasta ${MAX_FAVORITES} joyas. Quita alguna para agregar esta.`, 'error');
   saveFavorites([...codes, code]);
+  window.dispatchEvent(new CustomEvent(FAVORITE_ADDED_EVENT));
 }
 
 // Sincroniza pestañas abiertas.

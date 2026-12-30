@@ -281,7 +281,7 @@ En **Admin → Ajustes** se definen el nombre y las fechas de apertura y cierre 
 
 ## 7.4 Favoritas
 
-- El corazón de cada joya la guarda en el navegador de la clienta (`localStorage`, `src/client/favorites.ts`, máximo 50). El corazón del encabezado abre la lista, con precio y disponibilidad al día.
+- El corazón de cada joya la guarda en el navegador de la clienta (`localStorage`, `src/client/favorites.ts`, máximo 50). Al guardarla aparece un aviso breve abajo a la derecha. El corazón del encabezado abre la lista, con precio y disponibilidad al día.
 - **Compartir por WhatsApp** envía una liga como `/favoritos/12-15-20`: los números son los de los códigos `JOY-…`, así que no se guarda nada en el servidor ni vence. La liga muestra lo que había en la lista al compartirla. Con el drop cerrado lleva a la página de espera.
 - La conversión entre códigos y liga está en `src/lib/utils/favorites.ts` y se prueba con `npm run test:favorites`.
 
