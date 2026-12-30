@@ -1,4 +1,5 @@
 // Lista de dinámicas del panel. Para sumar una: su página en /admin/dynamics/ y su entrada aquí.
+import { listGoalRounds } from '../goal/goal.service';
 import { getAdminHunt, listHuntRounds } from '../hunt/hunt.service';
 
 export interface Dynamic {
@@ -10,16 +11,29 @@ export interface Dynamic {
   status: string;
 }
 
+const launched = (times: number) => (times ? `Lanzada ${times === 1 ? '1 vez' : `${times} veces`}` : 'Aún no se ha lanzado');
+
 async function huntDynamic(): Promise<Dynamic> {
   const [hunt, rounds] = await Promise.all([getAdminHunt(), listHuntRounds()]);
-  const times = rounds.length === 1 ? '1 vez' : `${rounds.length} veces`;
   return {
     href: '/admin/dynamics/hidden-icons',
     title: 'Íconos escondidos',
     description: 'Las clientas buscan un ícono en las fotos y ganan un cupón.',
     active: hunt.enabled,
-    status: hunt.enabled ? `${hunt.claimed} de ${hunt.total} cupones entregados` : rounds.length ? `Lanzada ${times}` : 'Aún no se ha lanzado',
+    status: hunt.enabled ? `${hunt.claimed} de ${hunt.total} cupones entregados` : launched(rounds.length),
   };
 }
 
-export const listDynamics = (): Promise<Dynamic[]> => Promise.all([huntDynamic()]);
+async function goalDynamic(): Promise<Dynamic> {
+  const rounds = await listGoalRounds();
+  const active = rounds.find((r) => r.active);
+  return {
+    href: '/admin/dynamics/shared-goal',
+    title: 'Meta entre todas',
+    description: 'Las clientas se registran juntas; si llegan a la meta, todas ganan un cupón.',
+    active: Boolean(active),
+    status: active ? `${active.people.length} de ${active.target} registradas` : launched(rounds.length),
+  };
+}
+
+export const listDynamics = (): Promise<Dynamic[]> => Promise.all([huntDynamic(), goalDynamic()]);

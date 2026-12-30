@@ -1,6 +1,7 @@
 ---
 // Página de espera: antes de que abra el drop y después de que cierra. Sin joyas ni menú.
 // El banner de la tienda sale muy desenfocado porque la modelo lleva joyas puestas.
+import GoalBar from './GoalBar.astro';
 import { PUBLIC_STORE_NAME } from 'astro:env/client';
 import type { StoreDrop } from '../../services/drop/drop.service';
 
@@ -51,6 +52,8 @@ const units = [
         </div>
       )
     }
+
+    <GoalBar card />
 
     <ul class="soon__hints">
       {hints.map(([title, text]) => (

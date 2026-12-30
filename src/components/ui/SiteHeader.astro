@@ -4,6 +4,7 @@ import Icon from './Icon.astro';
 import CartDrawer from '../catalog/CartDrawer.astro';
 import FavoritesDrawer from '../catalog/FavoritesDrawer.astro';
 import FavoriteToast from '../catalog/FavoriteToast.astro';
+import GoalBar from '../catalog/GoalBar.astro';
 import { getStoreDrop } from '../../services/drop/drop.service';
 import { getMembershipSettings } from '../../services/membership/membership.service';
 
@@ -26,6 +27,7 @@ const onJoin = Astro.url.pathname === '/vende-con-nosotras';
       </p>
     )
   }
+  <GoalBar />
   <div class="container site-header__inner">
     <a href="/" class="brand" aria-label={`${PUBLIC_STORE_NAME}, inicio`}>
       <img src="/logo.webp" alt={PUBLIC_STORE_NAME} width="900" height="262" />
