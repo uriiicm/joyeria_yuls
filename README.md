@@ -415,7 +415,7 @@ npm start         # arranca el servidor compilado (usa HOST y PORT)
    - `FIREBASE_SERVICE_ACCOUNT_BASE64` va tal cual, en una sola línea.
    - Las variables `PUBLIC_*` se fijan **al compilar**: si cambias alguna, vuelve a desplegar.
 4. Después del primer despliegue:
-   - pon `PUBLIC_SITE_URL=https://tu-servicio.onrender.com` (o tu dominio) y vuelve a desplegar;
+   - pon `PUBLIC_SITE_URL` con tu dominio (en producción, `https://joyeriayuls.com`) y vuelve a desplegar: es la dirección que llevan los cupones, favoritos, dinámicas, imágenes y pedidos que se comparten;
    - agrega ese dominio a la política CORS de R2;
    - en Firebase Console, agrégalo en **Authentication → Configuración → Dominios autorizados**.
 5. Cada commit a `main` despliega automáticamente.

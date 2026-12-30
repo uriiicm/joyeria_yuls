@@ -65,10 +65,11 @@ import { PUBLIC_STORE_NAME } from 'astro:env/client';
 </AdminLayout>
 
 <script>
-  import { PUBLIC_SITE_URL, PUBLIC_STORE_NAME } from 'astro:env/client';
+  import { PUBLIC_STORE_NAME } from 'astro:env/client';
   import { renderSVG } from 'uqr';
   import { api, requireAdminSession } from '../../client/admin-session';
   import { couponPdf, loadCouponAssets } from '../../client/coupon-pdf';
+  import { siteUrl } from '../../client/site';
   import { busy, escapeHtml, toast } from '../../client/ui';
   import type { AdminCoupon } from '../../services/coupons/coupons.service';
 
@@ -201,7 +202,7 @@ import { PUBLIC_STORE_NAME } from 'astro:env/client';
   });
 
   // ---------- Compartir uno por WhatsApp ----------
-  const site = PUBLIC_SITE_URL ?? location.origin;
+  const site = siteUrl();
   const couponUrl = (code: string) => new URL(`/?cupon=${code}`, site).href;
   const localOk = (question: string) => !/^https?:\/\/(localhost|127\.)/.test(site) || confirm(`Estás en la copia local: el cupón no abrirá la tienda real. ${question}`);
 
