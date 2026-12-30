@@ -294,7 +294,7 @@ En **Admin → Ajustes** se definen el nombre y las fechas de apertura y cierre 
 - El ícono es una capa sobre la foto; nunca se genera dentro de la imagen. Su lugar se pregunta al servidor al abrir la joya, así que no aparece en el código de la página.
 - Quien lo toca deja su nombre y teléfono, puede aceptar novedades (casilla opcional, sin marcar) y recibe un cupón de un solo uso, igual a los de **Admin → Cupones**, ya puesto en su bolsa.
 - Un cupón por teléfono y por navegador en cada lanzamiento. Al encontrarse, o si la joya se agota, el ícono pasa a otra. Con el último cupón se apaga sola; encenderla otra vez empieza un lanzamiento nuevo.
-- El **historial** guarda cada lanzamiento por separado, con su nombre, fechas y la lista de personas que dejaron sus datos.
+- El **historial** guarda cada lanzamiento por separado, con su nombre, fechas y la lista de personas que dejaron sus datos. Se puede eliminar un lanzamiento terminado o todos a la vez; el activo no se borra y los cupones entregados siguen sirviendo.
 - Las reglas están en `src/lib/utils/hunt.ts` y se prueban con `npm run test:hunt`.
 
 ## 8. Endpoints
@@ -317,7 +317,7 @@ Los endpoints `/api/*` requieren `Authorization: Bearer <Firebase ID token>` de 
 | POST · PUT | `/api/coupons/check` | `{ code }` | `{ now, code, percent, phase, changesAt }`, `404` o `409` (público) |
 | GET · POST | `/api/hunt` | GET: `?product=` · POST: `{ product, name, phone, news }` | `{ hunt }` · `201 { code, percent }` o `409` (público) |
 | GET | `/api/dynamics` | — | `{ dynamics }` |
-| GET · PUT · DELETE | `/api/hunt/admin` | PUT: `{ enabled, name, icon, total, percent }` · DELETE: `{ round, phone }` | `{ hunt, rounds }` · `{ hunt }` · `{ ok }` |
+| GET · PUT · DELETE | `/api/hunt/admin` | PUT: `{ enabled, name, icon, total, percent }` · DELETE: `{ round, phone }`, `{ round }` o `{ all: true }` | `{ hunt, rounds }` · `{ hunt }` · `{ ok }` |
 
 Códigos HTTP:
 - `401`: sin sesión o sesión expirada (`session_expired`).

@@ -57,7 +57,10 @@ import { HUNT_ICONS } from '../../../lib/utils/hunt';
   </form>
 
   <section class="section">
-    <h2>Historial</h2>
+    <div class="history">
+      <h2>Historial</h2>
+      <button class="btn btn--danger btn--sm" type="button" data-delete-all hidden>Eliminar historial</button>
+    </div>
     <div class="list" data-rounds><p class="empty-state">Cargando…</p></div>
   </section>
 
@@ -75,6 +78,7 @@ import { HUNT_ICONS } from '../../../lib/utils/hunt';
   const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!;
   const form = $<HTMLFormElement>('[data-hunt-form]');
   const roundsEl = $('[data-rounds]');
+  const deleteAll = $<HTMLButtonElement>('[data-delete-all]');
   const input = (name: string) => form.elements.namedItem(name) as HTMLInputElement;
   const showError = (err: Error) => void (err.message !== 'busy' && toast(err.message, 'error', 7000));
 
@@ -119,6 +123,9 @@ import { HUNT_ICONS } from '../../../lib/utils/hunt';
     // Conserva abiertos los que la administradora estaba viendo; al entrar, abre el más reciente.
     const shown = [...roundsEl.querySelectorAll<HTMLDetailsElement>('details')];
     const open = new Set(shown.length ? shown.filter((d) => d.open).map((d) => d.dataset.round) : [rounds[0]?.id]);
+    const ended = rounds.filter((r) => !r.active).length;
+    deleteAll.hidden = !ended;
+    deleteAll.dataset.count = String(ended);
     roundsEl.innerHTML = rounds.length
       ? rounds
           .map((r) => {
@@ -136,6 +143,7 @@ import { HUNT_ICONS } from '../../../lib/utils/hunt';
                   <span class="badge${r.active ? ' badge--available' : ''}">${r.active ? 'Activa' : 'Terminada'}</span>
                 </summary>
                 ${r.people.length ? `<ul class="people">${r.people.map(person).join('')}</ul>` : '<p class="people muted small">Nadie ha encontrado el ícono en este lanzamiento.</p>'}
+                ${r.active ? '' : '<div class="round__foot"><button class="btn btn--danger btn--sm" type="button" data-delete-round>Eliminar este lanzamiento</button></div>'}
               </details>`;
           })
           .join('')
@@ -165,16 +173,36 @@ import { HUNT_ICONS } from '../../../lib/utils/hunt';
     }).catch(showError);
   });
 
+  function remove(btn: HTMLButtonElement, body: object, done: string) {
+    busy(btn, async () => {
+      await api('/api/hunt/admin', { method: 'DELETE', body: JSON.stringify(body) });
+      toast(done, 'success');
+      renderRounds((await api<{ rounds: HuntRound[] }>('/api/hunt/admin')).rounds);
+    }).catch(showError);
+  }
+
   roundsEl.addEventListener('click', (e) => {
     const btn = (e.target as Element).closest<HTMLButtonElement>('[data-delete]');
     if (!btn) return;
     const row = btn.closest<HTMLElement>('[data-phone]')!;
     const round = btn.closest<HTMLElement>('[data-round]')!.dataset.round;
     if (!confirm(`¿Eliminar los datos de ${row.querySelector('.person__name')?.textContent ?? ''}? Su cupón sigue sirviendo.`)) return;
-    busy(btn, async () => {
-      await api('/api/hunt/admin', { method: 'DELETE', body: JSON.stringify({ round, phone: row.dataset.phone }) });
-      renderRounds((await api<{ rounds: HuntRound[] }>('/api/hunt/admin')).rounds);
-    }).catch(showError);
+    remove(btn, { round, phone: row.dataset.phone }, 'Datos eliminados.');
+  });
+
+  roundsEl.addEventListener('click', (e) => {
+    const btn = (e.target as Element).closest<HTMLButtonElement>('[data-delete-round]');
+    if (!btn) return;
+    const card = btn.closest<HTMLElement>('[data-round]')!;
+    if (!confirm(`¿Eliminar "${card.querySelector('strong')?.textContent ?? ''}" con los datos de sus participantes? No se puede deshacer. Los cupones entregados siguen sirviendo.`)) return;
+    remove(btn, { round: card.dataset.round }, 'Lanzamiento eliminado.');
+  });
+
+  deleteAll.addEventListener('click', () => {
+    const count = Number(deleteAll.dataset.count);
+    const what = count === 1 ? 'el lanzamiento terminado' : `los ${count} lanzamientos terminados`;
+    if (!confirm(`¿Eliminar ${what} con los datos de sus participantes? No se puede deshacer. Los cupones entregados siguen sirviendo.`)) return;
+    remove(deleteAll, { all: true }, 'Historial eliminado.');
   });
 
   load().catch((err: Error) => {
@@ -189,6 +217,16 @@ import { HUNT_ICONS } from '../../../lib/utils/hunt';
     padding: 0.4rem 0;
     font-size: 0.9rem;
     color: var(--muted);
+  }
+  .history {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 0.75rem;
+  }
+  .history h2 {
+    margin: 0;
   }
   .launch {
     display: grid;
@@ -274,6 +312,11 @@ import { HUNT_ICONS } from '../../../lib/utils/hunt';
   }
   .list :global(p.people) {
     padding-block: 0.9rem;
+  }
+  .list :global(.round__foot) {
+    padding: 0.8rem 1rem;
+    border-top: 1px solid var(--line);
+    text-align: right;
   }
   .list :global(.person) {
     display: grid;
