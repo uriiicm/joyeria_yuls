@@ -40,7 +40,7 @@ const search = [item.name, item.code, item.category, item.apparentMaterial, item
         onerror="this.onerror=null;this.src='/placeholder-jewelry.svg'"
       />
       {item.availability === 'sold_out' && <span class="badge badge--sold_out product-card__flag">Agotado</span>}
-      {available && <span class="badge product-card__flag product-card__flag--held" data-card-held={item.id} hidden>Apartada por <b class="product-card__timer" data-hold-timer={item.id}></b></span>}
+      {available && <span class="badge product-card__flag product-card__flag--held" data-card-held={item.id} hidden>Apartada <b class="product-card__timer" data-hold-timer={item.id}></b></span>}
     </div>
     <div class="product-card__body">
       <p class="product-card__code">{item.code}</p>
