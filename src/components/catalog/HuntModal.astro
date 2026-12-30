@@ -1,6 +1,7 @@
 ---
 // Dinámica de íconos escondidos: pone el ícono sobre la foto si esta joya lo esconde y, al tocarlo, abre el
 // formulario del cupón. El lugar se pregunta al servidor: no aparece en el código de la página ni en copias guardadas.
+import '../../styles/prize-modal.css';
 import Icon from '../ui/Icon.astro';
 import HuntIcon from './HuntIcon.astro';
 import { HUNT_ICONS } from '../../lib/utils/hunt';
@@ -18,17 +19,17 @@ const { product } = Astro.props;
   </button>
 </template>
 
-<dialog class="hunt" data-hunt={product} aria-labelledby="hunt-title">
-  <button class="hunt__x" type="button" aria-label="Cerrar" data-hunt-close><Icon name="close" size={20} /></button>
+<dialog class="prize" data-hunt={product} aria-labelledby="hunt-title">
+  <button class="prize__x" type="button" aria-label="Cerrar" data-hunt-close><Icon name="close" size={20} /></button>
 
-  <div class="hunt__medal" aria-hidden="true">
+  <div class="prize__medal" aria-hidden="true">
     {HUNT_ICONS.map((name) => <span data-icon={name} hidden><HuntIcon name={name} size={56} /></span>)}
   </div>
 
-  <form class="hunt__body" data-hunt-form novalidate>
+  <form class="prize__body" data-hunt-form novalidate>
     <p class="eyebrow" data-hunt-found></p>
     <h2 id="hunt-title">Ganaste <span data-hunt-percent></span> de descuento</h2>
-    <p class="hunt__text">Déjanos tus datos y el cupón es tuyo.</p>
+    <p class="prize__text">Déjanos tus datos y el cupón es tuyo.</p>
 
     <label class="field">
       <span>Nombre</span>
@@ -38,28 +39,28 @@ const { product } = Astro.props;
       <span>Teléfono (WhatsApp)</span>
       <input class="input" name="phone" type="tel" inputmode="tel" autocomplete="tel-national" placeholder="10 dígitos" maxlength="20" required />
     </label>
-    <label class="hunt__news">
+    <label class="prize__news">
       <input type="checkbox" name="news" />
       <span>Quiero recibir por WhatsApp novedades y promociones de {PUBLIC_STORE_NAME}. Puedo darme de baja cuando quiera.</span>
     </label>
 
-    <p class="hunt__error" role="alert" data-hunt-error></p>
+    <p class="prize__error" role="alert" data-hunt-error></p>
     <button class="btn btn--gold btn--block" type="submit">Quiero mi cupón</button>
-    <p class="hunt__small">Un cupón por persona, de un solo uso. Usamos tus datos para entregarte este premio.</p>
+    <p class="prize__small">Un cupón por persona, de un solo uso. Usamos tus datos para entregarte este premio.</p>
   </form>
 
-  <div class="hunt__body" data-hunt-done hidden>
+  <div class="prize__body" data-hunt-done hidden>
     <p class="eyebrow">Tu cupón está listo</p>
     <h2 tabindex="-1" data-hunt-thanks></h2>
-    <p class="hunt__code"><strong data-hunt-code></strong><span><span data-hunt-percent></span> de descuento</span></p>
-    <p class="hunt__text" data-hunt-next></p>
+    <p class="prize__code"><strong data-hunt-code></strong><span><span data-hunt-percent></span> de descuento</span></p>
+    <p class="prize__text" data-hunt-next></p>
     <button class="btn btn--gold btn--block" type="button" data-hunt-close>Seguir viendo joyas</button>
     <button class="btn btn--ghost btn--block" type="button" data-hunt-bag>Ver mi bolsa</button>
   </div>
 </dialog>
 
 <script>
-  import { applyCoupon, currentCoupon, hasCoupon } from '../../client/coupon';
+  import { applyWonCoupon, wonCouponText } from '../../client/coupon';
   import { busy } from '../../client/ui';
   import type { HuntIcon } from '../../lib/utils/hunt';
   import type { FoundHunt } from '../../services/hunt/hunt.service';
@@ -120,15 +121,12 @@ const { product } = Astro.props;
       const won = (await res.json().catch(() => ({}))) as { code: string; percent: number; error?: string };
       if (!res.ok) throw new Error(won.error ?? 'No pudimos entregarte tu cupón. Intenta de nuevo.');
 
-      // No reemplaza un cupón que ya tuviera puesto.
-      const applied = !hasCoupon() && (await applyCoupon(won.code).then(() => true, () => false));
+      const applied = await applyWonCoupon(won.code);
       setPercent(won.percent);
       const thanks = modal.querySelector<HTMLElement>('[data-hunt-thanks]')!;
       thanks.textContent = `¡Felicidades, ${name.split(/\s+/)[0]}!`;
       modal.querySelector('[data-hunt-code]')!.textContent = won.code;
-      modal.querySelector('[data-hunt-next]')!.textContent = applied
-        ? `Ya está puesto en tu bolsa${currentCoupon()?.phase === 'waiting' ? ' y se activa cuando abra el próximo drop' : ''}. Tómale captura para no perder el código.`
-        : 'Tómale captura: escribe este código en tu bolsa cuando quieras usarlo.';
+      modal.querySelector('[data-hunt-next]')!.textContent = wonCouponText(applied);
       form.hidden = true;
       done.hidden = false;
       thanks.focus();
@@ -172,112 +170,5 @@ const { product } = Astro.props;
     50% {
       transform: translateY(-3px) rotate(5deg);
     }
-  }
-  .hunt {
-    width: min(420px, calc(100% - 2rem));
-    max-height: calc(100dvh - 2rem);
-    padding: 0;
-    border: 0;
-    border-radius: var(--radius-lg);
-    background: linear-gradient(180deg, #fbf5ea, var(--white-warm) 190px);
-    color: var(--ink);
-    box-shadow: var(--shadow-lg);
-  }
-  .hunt[open] {
-    animation: fade-in 0.35s var(--ease);
-  }
-  .hunt::backdrop {
-    background: rgb(61 53 49 / 0.45);
-  }
-  .hunt__x {
-    position: absolute;
-    top: 0.5rem;
-    right: 0.5rem;
-    display: grid;
-    place-items: center;
-    width: 44px;
-    height: 44px;
-    border: 0;
-    background: transparent;
-    color: var(--muted);
-    cursor: pointer;
-  }
-  .hunt__medal {
-    display: grid;
-    place-items: center;
-    width: 88px;
-    height: 88px;
-    margin: 1.5rem auto 0;
-    border: 1px solid var(--gold-soft);
-    border-radius: 50%;
-    background: var(--white-warm);
-    box-shadow: 0 0 0 6px rgb(255 253 249 / 0.7);
-  }
-  .hunt__medal span {
-    display: grid;
-  }
-  .hunt__body {
-    display: grid;
-    gap: 0.8rem;
-    padding: 1.1rem 1.5rem 1.5rem;
-  }
-  .hunt__body > .eyebrow,
-  .hunt h2,
-  .hunt__text,
-  .hunt__small {
-    text-align: center;
-  }
-  .hunt h2 {
-    font-size: clamp(1.8rem, 7vw, 2.2rem);
-    font-variant-numeric: lining-nums;
-    outline: none;
-    overflow-wrap: anywhere;
-  }
-  .hunt__text {
-    color: var(--ink-soft);
-    text-wrap: balance;
-  }
-  .hunt__news {
-    display: grid;
-    grid-template-columns: 22px 1fr;
-    gap: 0.7rem;
-    align-items: start;
-    padding: 0.25rem 0;
-    font-size: 0.88rem;
-    line-height: 1.45;
-    color: var(--ink-soft);
-    cursor: pointer;
-  }
-  .hunt__news input {
-    width: 22px;
-    height: 22px;
-    margin: 0;
-    accent-color: var(--gold);
-  }
-  .hunt__error {
-    color: var(--danger);
-    font-size: 0.92rem;
-  }
-  .hunt__error:empty {
-    display: none;
-  }
-  .hunt__small {
-    font-size: 0.8rem;
-    color: var(--ink-soft);
-  }
-  .hunt__code {
-    display: grid;
-    justify-items: center;
-    gap: 0.2rem;
-    padding: 1rem;
-    border: 1px dashed var(--gold);
-    border-radius: var(--radius-sm);
-    background: #fbf5ea;
-  }
-  .hunt__code strong {
-    font-size: 1.6rem;
-    font-weight: 500;
-    letter-spacing: 0.06em;
-    user-select: all;
   }
 </style>

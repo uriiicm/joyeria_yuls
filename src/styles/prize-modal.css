@@ -1,0 +1,108 @@
+/* Modal de las dinámicas: medalla, formulario corto y cupón. */
+.prize {
+  width: min(420px, calc(100% - 2rem));
+  max-height: calc(100dvh - 2rem);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: linear-gradient(180deg, #fbf5ea, var(--white-warm) 190px);
+  color: var(--ink);
+  box-shadow: var(--shadow-lg);
+}
+.prize[open] {
+  animation: fade-in 0.35s var(--ease);
+}
+.prize::backdrop {
+  background: rgb(61 53 49 / 0.45);
+}
+.prize__x {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.prize__medal {
+  display: grid;
+  place-items: center;
+  width: 88px;
+  height: 88px;
+  margin: 1.5rem auto 0;
+  border: 1px solid var(--gold-soft);
+  border-radius: 50%;
+  background: var(--white-warm);
+  box-shadow: 0 0 0 6px rgb(255 253 249 / 0.7);
+}
+.prize__medal span {
+  display: grid;
+}
+.prize__body {
+  display: grid;
+  gap: 0.8rem;
+  padding: 1.1rem 1.5rem 1.5rem;
+}
+.prize__body > .eyebrow,
+.prize h2,
+.prize__text,
+.prize__small {
+  text-align: center;
+}
+.prize h2 {
+  font-size: clamp(1.8rem, 7vw, 2.2rem);
+  font-variant-numeric: lining-nums;
+  outline: none;
+  overflow-wrap: anywhere;
+}
+.prize__text {
+  color: var(--ink-soft);
+  text-wrap: balance;
+}
+.prize__news {
+  display: grid;
+  grid-template-columns: 22px 1fr;
+  gap: 0.7rem;
+  align-items: start;
+  padding: 0.25rem 0;
+  font-size: 0.88rem;
+  line-height: 1.45;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+.prize__news input {
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--gold);
+}
+.prize__error {
+  color: var(--danger);
+  font-size: 0.92rem;
+}
+.prize__error:empty {
+  display: none;
+}
+.prize__small {
+  font-size: 0.8rem;
+  color: var(--ink-soft);
+}
+.prize__code {
+  display: grid;
+  justify-items: center;
+  gap: 0.2rem;
+  padding: 1rem;
+  border: 1px dashed var(--gold);
+  border-radius: var(--radius-sm);
+  background: #fbf5ea;
+}
+.prize__code strong {
+  font-size: 1.6rem;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  user-select: all;
+}

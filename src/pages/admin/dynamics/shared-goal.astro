@@ -1,0 +1,190 @@
+---
+import AdminLayout from '../../../layouts/AdminLayout.astro';
+import RoundHistory from '../../../components/admin/RoundHistory.astro';
+---
+
+<AdminLayout title="Meta entre todas" active="dynamics">
+  <a class="back" href="/admin/dynamics">← Dinámicas</a>
+  <h1 class="page-title">Meta entre todas</h1>
+  <p class="page-sub">Se registran juntas. Si llegan a la meta, todas ganan el mismo descuento.</p>
+
+  <form class="launch" data-goal-form novalidate>
+    <section class="card block">
+      <label class="switch-row">
+        <span>
+          <strong>Encender la dinámica</strong>
+          <small class="muted">En la tienda, y en la página de espera del drop, aparece una barra con el avance y un botón para sumarse.</small>
+        </span>
+        <input type="checkbox" class="switch" name="enabled" />
+      </label>
+      <label class="field">
+        <span>Nombre del lanzamiento (opcional)</span>
+        <input class="input" name="name" maxlength="60" placeholder="Ej. Reyes Magos" autocomplete="off" />
+      </label>
+      <div class="pair">
+        <label class="field">
+          <span>Meta (registros)</span>
+          <input class="input" type="number" name="target" min="2" max="500" step="1" value="30" inputmode="numeric" />
+        </label>
+        <label class="field">
+          <span>Cierra el</span>
+          <input class="input" type="datetime-local" name="closesAt" />
+        </label>
+        <label class="field">
+          <span>Si se llega (%)</span>
+          <input class="input" type="number" name="percent" min="1" max="90" step="1" value="15" inputmode="numeric" />
+        </label>
+        <label class="field">
+          <span>Si no se llega (%)</span>
+          <input class="input" type="number" name="consolation" min="0" max="90" step="1" value="5" inputmode="numeric" />
+        </label>
+      </div>
+      <label class="switch-row">
+        <span>
+          Seguir abierta después de llegar
+          <small class="muted">Quien se registre antes del cierre también gana. Apagado, se cierra al completar la meta.</small>
+        </span>
+        <input type="checkbox" class="switch" name="keepOpen" />
+      </label>
+      <p class="goal-status" aria-live="polite" data-goal-status hidden></p>
+      <p class="muted small">Al cumplirse la meta, o al cerrar, cada registrada recibe un cupón de un solo uso. Lo ve al volver a la tienda desde el mismo celular, y tú puedes mandárselo desde el historial. Con 0% nadie recibe nada si no se llega. Como los demás cupones, estos descuentan mientras haya un drop abierto.</p>
+    </section>
+    <div class="save-bar">
+      <button class="btn btn--gold" type="submit" data-save-goal>Guardar dinámica</button>
+    </div>
+  </form>
+
+  <RoundHistory />
+</AdminLayout>
+
+<script>
+  import { PUBLIC_STORE_NAME } from 'astro:env/client';
+  import { api, requireAdminSession } from '../../../client/admin-session';
+  import { couponMessage, roundHistory } from '../../../client/round-history';
+  import { busy, toast } from '../../../client/ui';
+  import type { GoalPerson, GoalRound } from '../../../services/goal/goal.service';
+
+  await requireAdminSession();
+
+  const ENDPOINT = '/api/goal/admin';
+  const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!;
+  const form = $<HTMLFormElement>('[data-goal-form]');
+  const input = (name: string) => form.elements.namedItem(name) as HTMLInputElement;
+  const showError = (err: Error) => void (err.message !== 'busy' && toast(err.message, 'error', 7000));
+  // datetime-local usa la hora de este dispositivo, sin zona horaria.
+  const toLocalInput = (ts: number) => new Date(ts - new Date(ts).getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+
+  let active: GoalRound | null = null;
+
+  const people = (n: number) => (n === 1 ? '1 registrada' : `${n} registradas`);
+  const statusText = (r: GoalRound) => {
+    const left = r.target - r.people.length;
+    if (r.reachedAt) return `¡Meta cumplida! Van ${people(r.people.length)} y sigue abierta hasta el cierre.`;
+    return `${r.people.length} de ${r.target} registradas. ${left === 1 ? 'Falta 1' : `Faltan ${left}`}.`;
+  };
+
+  function renderStatus(rounds: GoalRound[]) {
+    active = rounds.find((r) => r.active) ?? null;
+    const status = $('[data-goal-status]');
+    status.hidden = !active;
+    if (active) status.textContent = statusText(active);
+  }
+
+  /** Apagada, propone los valores del último lanzamiento y cierra en 5 días. */
+  function renderForm(rounds: GoalRound[]) {
+    const last = rounds[0];
+    input('enabled').checked = Boolean(active);
+    input('name').value = active?.name ?? '';
+    input('closesAt').value = toLocalInput(active?.closesAt ?? new Date().setHours(21, 0, 0, 0) + 5 * 86_400_000);
+    if (!last) return;
+    input('target').value = String(last.target);
+    input('percent').value = String(last.percent);
+    input('consolation').value = String(last.consolation);
+    input('keepOpen').checked = last.keepOpen;
+  }
+
+  const renderRounds = roundHistory<GoalPerson, GoalRound>({
+    endpoint: ENDPOINT,
+    title: (r) => r.name || `Meta de ${r.target}`,
+    icon: () =>
+      '<svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true" fill="none" stroke="#b08d57" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="13" r="4.5" /><path d="M9.5 29c0-6 3.5-9.5 8.5-9.5s8.5 3.5 8.5 9.5" /><circle cx="7.5" cy="15.5" r="3" /><circle cx="28.5" cy="15.5" r="3" /><path d="M2.5 27c0-3.5 1.7-5.7 4.5-6M33.5 27c0-3.5-1.7-5.7-4.5-6" /></svg>',
+    prize: (r) => `${r.percent}% al llegar a ${r.target}`,
+    result: (r) => {
+      if (!r.people.length || r.active) return people(r.people.length);
+      const prize = r.reachedAt ? `se llegó a la meta: ${r.percent}%` : r.consolation ? `no se llegó: ${r.consolation}%` : 'no se llegó, sin premio';
+      return `${people(r.people.length)} · ${prize}`;
+    },
+    message: (p, r) => {
+      if (p.code && p.percent) return couponMessage(p.name, p.percent, p.code);
+      const hi = `Hola ${p.name}, te escribimos de ${PUBLIC_STORE_NAME}.`;
+      if (!r.active) return hi;
+      return `${hi} Ya somos ${r.people.length} de ${r.target} para ganar ${r.percent}% de descuento. Invita a tus amigas a sumarse: ${location.origin}/`;
+    },
+    empty: 'Nadie se ha registrado en este lanzamiento.',
+    onDelete: renderStatus,
+  });
+
+  function render(rounds: GoalRound[]) {
+    renderStatus(rounds);
+    renderForm(rounds);
+    renderRounds(rounds);
+  }
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const enabled = input('enabled').checked;
+    if (!enabled && !active) return toast('La dinámica está apagada. Enciéndela para lanzarla.');
+    if (!enabled && active!.people.length) {
+      const prize = active!.reachedAt ? active!.percent : active!.consolation;
+      const what = prize ? `Cada una recibe su cupón de ${prize}%` : 'Nadie recibe premio';
+      if (!confirm(`¿Cerrar la dinámica ahora? Hay ${people(active!.people.length)}. ${what}. No se puede volver a abrir.`)) return;
+    }
+    const closesAt = input('closesAt').value;
+    const body = {
+      round: active?.id ?? null,
+      enabled,
+      name: input('name').value,
+      target: Number(input('target').value),
+      percent: Number(input('percent').value),
+      consolation: input('consolation').value === '' ? null : Number(input('consolation').value),
+      closesAt: closesAt ? new Date(closesAt).getTime() : null,
+      keepOpen: input('keepOpen').checked,
+    };
+    busy($<HTMLButtonElement>('[data-save-goal]'), async () => {
+      const { rounds } = await api<{ rounds: GoalRound[] }>(ENDPOINT, { method: 'PUT', body: JSON.stringify(body) });
+      render(rounds);
+      toast(active ? 'Dinámica activa: la barra ya se ve en la tienda.' : rounds[0]?.reachedAt ? '¡Meta cumplida! Los cupones ya están listos.' : 'Dinámica cerrada.', 'success');
+    }).catch(showError);
+  });
+
+  api<{ rounds: GoalRound[] }>(ENDPOINT)
+    .then(({ rounds }) => render(rounds))
+    .catch((err: Error) => {
+      renderRounds(null);
+      showError(err);
+    });
+</script>
+
+<style>
+  .launch {
+    display: grid;
+    gap: 1rem;
+  }
+  .pair {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 0.75rem;
+  }
+  .pair .field {
+    min-width: 0;
+  }
+  .pair .input {
+    min-width: 0;
+  }
+  .goal-status {
+    padding: 0.6rem 0.8rem;
+    border-radius: var(--radius-sm);
+    background: #fbf5ea;
+    font-size: 0.92rem;
+  }
+</style>
