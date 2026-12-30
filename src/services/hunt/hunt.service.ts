@@ -190,10 +190,31 @@ export async function listHuntRounds(): Promise<HuntRound[]> {
     .sort((a, b) => b.startedAt - a.startedAt);
 }
 
-export async function deleteHuntPerson(input: unknown): Promise<void> {
-  const { round, phone } = (input ?? {}) as Record<string, unknown>;
-  if (typeof round !== 'string' || !/^\d{10,15}$/.test(round) || typeof phone !== 'string' || !/^\d{11,15}$/.test(phone)) {
-    throw new ApiError(400, 'Persona inválida.');
-  }
+const ROUND_ID = /^\d{10,15}$/;
+
+async function deletePerson(round: string, phone: unknown): Promise<void> {
+  if (typeof phone !== 'string' || !/^\d{11,15}$/.test(phone)) throw new ApiError(400, 'Persona inválida.');
   await personRef(round, phone).remove();
+}
+
+/** Borra lanzamientos terminados con los datos de sus personas. Los cupones entregados siguen sirviendo. */
+async function deleteRounds(ids: string[]): Promise<void> {
+  if (!ids.length) return;
+  // Los teléfonos del último lanzamiento también están en la dinámica apagada.
+  await change((h) => (h && !h.enabled && ids.includes(h.round) ? { ...h, claims: {} } : h));
+  await roundRef().update(Object.fromEntries(ids.map((id) => [id, null])));
+}
+
+/** `{ round, phone }` borra a una persona, `{ round }` un lanzamiento y `{ all: true }` todos los terminados. */
+export async function deleteHuntHistory(input: unknown): Promise<void> {
+  const { round, phone, all } = (input ?? {}) as Record<string, unknown>;
+  const active = async () => readHunt().then((h) => (h?.enabled ? h.round : null));
+  if (all === true && round === undefined) {
+    const [ids, current] = await Promise.all([roundRef().get().then((s) => Object.keys(s.val() ?? {})), active()]);
+    return deleteRounds(ids.filter((id) => id !== current));
+  }
+  if (typeof round !== 'string' || !ROUND_ID.test(round)) throw new ApiError(400, 'Lanzamiento inválido.');
+  if (phone !== undefined) return deletePerson(round, phone);
+  if (round === (await active())) throw new ApiError(409, 'Este lanzamiento está activo. Apaga la dinámica antes de eliminarlo.');
+  return deleteRounds([round]);
 }
