@@ -86,6 +86,8 @@ hunt                 { round, enabled, icon, percent, total, spots, claims }  Í
 huntRounds/{id}      { name, icon, percent, total, startedAt, endedAt, people/{tel} }  Historial de lanzamientos. Solo el servidor.
 goal/round           Lanzamiento más reciente de "Meta entre todas". Solo el servidor.
 goalRounds/{id}      { name, target, percent, consolation, closesAt, keepOpen, startedAt, reachedAt, endedAt, people/{tel} }  Sus lanzamientos. Solo el servidor.
+quiz                 { round, content, styles/{id} }  "¿Qué joya eres?": lanzamiento más reciente, textos y estilos de cada joya. Solo el servidor.
+quizRounds/{id}      { name, percent, bonus, startedAt, endedAt, people/{tel} }  Sus lanzamientos. Solo el servidor.
 holds/{id}           { token, until, ordered }  Apartado temporal. Solo el servidor; vence por fecha, sin tareas programadas.
 ```
 
@@ -308,9 +310,17 @@ En **Admin → Ajustes** se definen el nombre y las fechas de apertura y cierre 
 - El cierre no usa tareas programadas: se resuelve, y se crean los cupones, en la primera visita posterior a la fecha.
 - Las reglas están en `src/lib/utils/goal.ts` y se prueban con `npm run test:goal`. El historial del panel es común a todas las dinámicas (`src/client/round-history.ts`).
 
+## 7.7 Dinámicas: ¿Qué joya eres?
+
+- En **Admin → Dinámicas → ¿Qué joya eres?** se enciende el juego y se eligen dos porcentajes: el de **jugar** y el **extra por compartir** (0 = sin extra). Cambiarlos solo afecta a los cupones nuevos. La invitación aparece como barra y como tarjeta en la portada, y en la página de espera del drop. Con la barra de "Meta entre todas" a la vista, solo queda la tarjeta.
+- La clienta contesta cuatro preguntas, ve su resultado (perla, corazón, mariposa o diamante) con hasta cuatro joyas disponibles de ese estilo, y al final deja sus datos para recibir un cupón de un solo uso. Las tres primeras preguntas definen el resultado; la cuarta dice para quién compra. Un cupón por teléfono y por navegador en cada lanzamiento. La liga `/?juego` abre directo el juego.
+- **Compartir en Instagram:** la tienda crea en el navegador una imagen de 1080 × 1920 (`src/client/quiz-story.ts`; los dijes están en `src/lib/utils/quiz-art.ts`). En celular abre el menú de compartir y copia la etiqueta de `PUBLIC_INSTAGRAM_USER`; si no se puede, se guarda la imagen. Una página web no puede publicar la historia ni saber si se publicó: cuando la administradora ve la mención, busca a la clienta en el historial y toca **Sí compartió**. Su mismo cupón sube al descuento prometido y se puede deshacer mientras no se use.
+- Desde la misma página se cambian las preguntas y los resultados, se ven las imágenes y se marca el estilo de cada joya (máximo dos). Mientras no se marque, se usa una propuesta según su nombre y descripción.
+- Las reglas están en `src/lib/utils/quiz.ts` y se prueban con `npm run test:quiz`.
+
 ## 8. Endpoints
 
-Los endpoints `/api/*` requieren `Authorization: Bearer <Firebase ID token>` de la administradora, salvo `/api/favorites`, `/api/holds`, `/api/coupons/check`, `/api/hunt`, `/api/goal` y `/api/membership/apply`, que son públicos. Las respuestas de error tienen la forma `{ error, code }`.
+Los endpoints `/api/*` requieren `Authorization: Bearer <Firebase ID token>` de la administradora, salvo `/api/favorites`, `/api/holds`, `/api/coupons/check`, `/api/hunt`, `/api/goal`, `/api/quiz` y `/api/membership/apply`, que son públicos. Las respuestas de error tienen la forma `{ error, code }`.
 
 | Método | Ruta | Cuerpo | Respuesta |
 |---|---|---|---|
@@ -329,6 +339,8 @@ Los endpoints `/api/*` requieren `Authorization: Bearer <Firebase ID token>` de 
 | GET · POST | `/api/hunt` | GET: `?product=` · POST: `{ product, name, phone, news }` | `{ hunt }` · `201 { code, percent }` o `409` (público) |
 | GET · POST | `/api/goal` | POST: `{ name, phone, news }` | `{ goal }` · `201 { goal }` o `409` (público) |
 | GET · PUT · DELETE | `/api/goal/admin` | PUT: `{ round, enabled, name, target, percent, consolation, closesAt, keepOpen }` · DELETE: `{ round, phone }`, `{ round }` o `{ all: true }` | `{ rounds }` · `{ rounds }` · `{ ok }` |
+| GET · POST | `/api/quiz` | GET: `?picks=perla` (opcional) · POST: `{ answers, name, phone, instagram, news }` | `{ quiz }` o `{ picks }` · `201 { quiz }` o `409` (público) |
+| GET · PUT · PATCH · DELETE | `/api/quiz/admin` | PUT: `{ round, enabled, name, percent, bonus }` · PATCH: `{ content }`, `{ product, styles }` o `{ round, phone, shared }` · DELETE: `{ round, phone }`, `{ round }` o `{ all: true }` | `{ rounds, content, items }` · `{ rounds }` · `{ ok }` · `{ ok }` |
 | GET | `/api/dynamics` | — | `{ dynamics }` |
 | GET · PUT · DELETE | `/api/hunt/admin` | PUT: `{ enabled, name, icon, total, percent }` · DELETE: `{ round, phone }`, `{ round }` o `{ all: true }` | `{ hunt, rounds }` · `{ hunt }` · `{ ok }` |
 
@@ -357,7 +369,7 @@ Ver `.env.example`. El esquema se valida con `astro:env` (`astro.config.mjs`): s
 | Variable | Dónde se usa | Secreta |
 |---|---|---|
 | `PUBLIC_FIREBASE_*` | Cliente y servidor | No (identifican el proyecto) |
-| `PUBLIC_STORE_NAME`, `PUBLIC_STORE_TAGLINE`, `PUBLIC_WHATSAPP_NUMBER`, `PUBLIC_CURRENCY`, `PUBLIC_SITE_URL` | UI y SEO | No |
+| `PUBLIC_STORE_NAME`, `PUBLIC_STORE_TAGLINE`, `PUBLIC_WHATSAPP_NUMBER`, `PUBLIC_INSTAGRAM_USER`, `PUBLIC_CURRENCY`, `PUBLIC_SITE_URL` | UI y SEO | No |
 | `FIREBASE_SERVICE_ACCOUNT_BASE64`, `ADMIN_UIDS` | Servidor | **Sí** |
 | `R2_*` | Servidor | **Sí** (excepto la URL pública) |
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | Servidor | **Sí** |

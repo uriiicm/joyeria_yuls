@@ -1,0 +1,125 @@
+---
+// Invitación a jugar "¿Qué joya eres?": barra en el encabezado o tarjeta en la portada y en la página de espera.
+// Al cargar, `QuizModal.astro` la pone al día: la página puede ser una copia guardada o la clienta ya haber jugado.
+import { artUrl } from '../../lib/utils/quiz-art';
+import { JEWELS, quizInvite } from '../../lib/utils/quiz';
+import { findQuiz } from '../../services/quiz/quiz.service';
+
+interface Props {
+  card?: boolean;
+}
+const { card = false } = Astro.props;
+
+const quiz = Astro.isPrerendered
+  ? null
+  : await findQuiz(null).catch((err) => {
+      console.error('[quiz]', err);
+      return null;
+    });
+const invite = quiz && quizInvite(quiz);
+---
+
+<div class={card ? 'quiz-card' : 'quiz-bar'} data-quiz-invite hidden={!quiz}>
+  {
+    card && (
+      <div class="quiz-card__art" aria-hidden="true">
+        {JEWELS.map((jewel) => <img src={artUrl(jewel)} alt="" width="400" height="460" />)}
+      </div>
+    )
+  }
+  <p><strong data-quiz-title>{invite?.title}</strong> <span data-quiz-text>{invite?.text}</span></p>
+  <button type="button" aria-haspopup="dialog" data-quiz-open>{invite?.action}</button>
+</div>
+
+<style>
+  .quiz-bar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem 1rem;
+    padding: 0.35rem var(--gutter);
+    background: var(--rose-100);
+    color: var(--ink);
+    font-size: 0.9rem;
+    line-height: 1.3;
+  }
+  /* Con la barra de "Meta entre todas" a la vista, el juego se queda solo en su tarjeta: dos barras tapan la tienda. */
+  :global(.goal-bar:not([hidden])) ~ .quiz-bar {
+    display: none;
+  }
+  .quiz-bar p {
+    text-wrap: balance;
+  }
+  strong {
+    font-weight: 500;
+  }
+  button {
+    flex-shrink: 0;
+    min-height: 36px;
+    padding: 0.3rem 0.95rem;
+    border: 0;
+    border-radius: 999px;
+    background: var(--ink);
+    color: var(--white-warm);
+    font: 500 0.82rem/1 var(--font-body);
+    letter-spacing: 0.03em;
+    cursor: pointer;
+  }
+  .quiz-card {
+    display: grid;
+    justify-items: center;
+    gap: 1rem;
+    padding: 0 1.3rem 1.4rem;
+    border-radius: var(--radius);
+    background: linear-gradient(160deg, var(--rose-100), #fbf5ea 65%);
+    color: var(--ink);
+    text-align: center;
+  }
+  /* Los dijes cuelgan del borde de arriba, a distintas alturas. */
+  .quiz-card__art {
+    display: flex;
+    gap: clamp(0.6rem, 4vw, 1.4rem);
+  }
+  .quiz-card__art img {
+    width: clamp(52px, 15vw, 68px);
+    height: auto;
+    margin-top: 1rem;
+    filter: drop-shadow(0 6px 8px rgb(61 53 49 / 0.18));
+  }
+  .quiz-card__art img:nth-child(even) {
+    margin-top: 1.9rem;
+  }
+  .quiz-card p {
+    display: grid;
+    gap: 0.2rem;
+    font-size: 1.02rem;
+    color: var(--ink-soft);
+  }
+  .quiz-card strong {
+    font: 500 clamp(1.9rem, 7vw, 2.3rem) / 1.1 var(--font-display);
+    color: var(--ink);
+  }
+  .quiz-card button {
+    min-width: 180px;
+    min-height: 46px;
+    font-size: 0.95rem;
+  }
+  :global(.catalog) > .quiz-card {
+    margin-bottom: 1.75rem;
+  }
+  :global(.soon) .quiz-card {
+    width: min(100%, 440px);
+  }
+  @media (min-width: 760px) {
+    :global(.catalog) > .quiz-card {
+      grid-template-columns: auto 1fr auto;
+      gap: 2rem;
+      padding: 0 2rem 1.1rem;
+      text-align: left;
+      align-items: center;
+    }
+    :global(.catalog) > .quiz-card p {
+      justify-self: start;
+    }
+  }
+</style>
