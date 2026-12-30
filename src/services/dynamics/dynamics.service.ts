@@ -1,6 +1,7 @@
 // Lista de dinámicas del panel. Para sumar una: su página en /admin/dynamics/ y su entrada aquí.
 import { listGoalRounds } from '../goal/goal.service';
 import { getAdminHunt, listHuntRounds } from '../hunt/hunt.service';
+import { listQuizRounds } from '../quiz/quiz.service';
 
 export interface Dynamic {
   href: string;
@@ -36,4 +37,16 @@ async function goalDynamic(): Promise<Dynamic> {
   };
 }
 
-export const listDynamics = (): Promise<Dynamic[]> => Promise.all([huntDynamic(), goalDynamic()]);
+async function quizDynamic(): Promise<Dynamic> {
+  const rounds = await listQuizRounds();
+  const active = rounds.find((r) => r.active);
+  return {
+    href: '/admin/dynamics/quiz',
+    title: '¿Qué joya eres?',
+    description: 'Un juego de 4 preguntas con cupón, y un extra para quien comparte su resultado en Instagram.',
+    active: Boolean(active),
+    status: active ? `${active.people.length} ${active.people.length === 1 ? 'participante' : 'participantes'}` : launched(rounds.length),
+  };
+}
+
+export const listDynamics = (): Promise<Dynamic[]> => Promise.all([huntDynamic(), goalDynamic(), quizDynamic()]);

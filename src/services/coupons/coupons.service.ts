@@ -66,6 +66,13 @@ export async function createNamedCoupons(percent: number, notes: string[]): Prom
 
 export const isCouponAvailable = async (code: string): Promise<boolean> => (await ref(`${code}/state`).get()).val() === 'available';
 
+/** Cambia el descuento de un cupón que aún no se usa. Dice si se pudo. */
+export async function setCouponPercent(code: string, percent: number): Promise<boolean> {
+  const { snapshot } = await ref(code).transaction((c: Coupon | null) => (c?.state === 'available' ? { ...c, percent } : c));
+  const saved = snapshot.val() as Coupon | null;
+  return saved?.state === 'available' && saved.percent === percent;
+}
+
 export async function updateCoupon(input: unknown): Promise<void> {
   const body = (input ?? {}) as Record<string, unknown>;
   const code = normalizeCode(body.code);

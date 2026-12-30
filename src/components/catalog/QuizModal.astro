@@ -1,0 +1,535 @@
+---
+// Dinámica "¿Qué joya eres?": preguntas, resultado, registro, cupón e imagen para compartir en Instagram.
+// Las invitaciones que lo abren están en `QuizInvite.astro`.
+import '../../styles/prize-modal.css';
+import Icon from '../ui/Icon.astro';
+import { PUBLIC_INSTAGRAM_USER, PUBLIC_STORE_NAME, PUBLIC_WHATSAPP_NUMBER } from 'astro:env/client';
+
+interface Props {
+  /** En la página de espera no hay bolsa que abrir. */
+  closed?: boolean;
+}
+const { closed = false } = Astro.props;
+const number = (PUBLIC_WHATSAPP_NUMBER ?? '').replace(/\D/g, '');
+const tag = `@${PUBLIC_INSTAGRAM_USER}`;
+const capture = `Hola, compartí mi resultado de "¿Qué joya eres?" en mi historia. Te mando la captura para mi descuento extra.`;
+---
+
+<dialog class="prize" data-quiz-modal data-store={PUBLIC_STORE_NAME} data-tag={tag} aria-labelledby="quiz-title">
+  <button class="prize__x" type="button" aria-label="Cerrar" data-quiz-close><Icon name="close" size={20} /></button>
+
+  <div class="prize__body quiz-top">
+    <img class="quiz-art" alt="" width="400" height="460" data-quiz-art hidden />
+    <p class="eyebrow" data-quiz-eyebrow></p>
+    <span class="quiz-track" aria-hidden="true" data-quiz-track><i data-quiz-fill></i></span>
+    <h2 id="quiz-title" tabindex="-1" data-quiz-heading></h2>
+    <p class="quiz-tagline" data-quiz-tagline></p>
+    <p class="prize__text" data-quiz-lead></p>
+  </div>
+
+  <div class="prize__body quiz-step" data-quiz-ask hidden>
+    <div class="quiz-options" data-quiz-options></div>
+    <button class="quiz-back" type="button" data-quiz-back>← Anterior</button>
+  </div>
+
+  <div class="prize__body quiz-step" data-quiz-result hidden>
+    <div class="quiz-picks" data-quiz-picks hidden>
+      <p class="prize__small">Joyas disponibles que van contigo</p>
+      <ul data-quiz-list></ul>
+    </div>
+    <button class="btn btn--gold btn--block" type="button" data-quiz-register></button>
+    <button class="quiz-back" type="button" data-quiz-again>Volver a jugar</button>
+  </div>
+
+  <form class="prize__body quiz-step" data-quiz-form novalidate hidden>
+    <label class="field">
+      <span>Nombre</span>
+      <input class="input" name="name" autocomplete="given-name" maxlength="60" required />
+    </label>
+    <label class="field">
+      <span>Teléfono (WhatsApp)</span>
+      <input class="input" name="phone" type="tel" inputmode="tel" autocomplete="tel-national" placeholder="10 dígitos" maxlength="20" required />
+    </label>
+    <label class="field" data-quiz-instagram>
+      <span>Tu Instagram (opcional)</span>
+      <input class="input" name="instagram" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="@tuusuario" maxlength="80" />
+      <small data-quiz-why></small>
+    </label>
+    <label class="prize__news">
+      <input type="checkbox" name="news" />
+      <span>Quiero recibir por WhatsApp novedades y promociones de {PUBLIC_STORE_NAME}. Puedo darme de baja cuando quiera.</span>
+    </label>
+    <p class="prize__error" role="alert" data-quiz-error></p>
+    <button class="btn btn--gold btn--block" type="submit">Quiero mi cupón</button>
+    <p class="prize__small">Un cupón por persona, de un solo uso. Usamos tus datos para entregarte este premio.</p>
+  </form>
+
+  <div class="prize__body quiz-step" data-quiz-won hidden>
+    <p class="prize__code"><strong data-quiz-code></strong><span data-quiz-discount></span></p>
+    <p class="prize__text" data-quiz-next></p>
+
+    <section class="quiz-share">
+      <h3 data-quiz-share-title></h3>
+      <div class="quiz-share__row">
+        <img alt="Tu resultado, listo para tu historia" width="1080" height="1920" data-quiz-story />
+        <ol data-quiz-steps>
+          <li data-quiz-how></li>
+          <li>Agrega la mención <button type="button" class="quiz-tag" data-quiz-tag title="Copiar">{tag}</button></li>
+          <li data-quiz-promise></li>
+        </ol>
+      </div>
+      <button class="btn btn--gold btn--block" type="button" data-quiz-share disabled>Compartir en mi historia</button>
+      <button class="btn btn--ghost btn--block" type="button" data-quiz-save disabled><Icon name="download" /> Guardar imagen</button>
+      <p class="prize__small" role="status" data-quiz-status></p>
+      {
+        number && (
+          <p class="prize__small" data-quiz-private>
+            ¿Tu cuenta es privada? <a href={`https://wa.me/${number}?text=${encodeURIComponent(capture)}`} target="_blank" rel="noopener">Mándanos tu captura por WhatsApp</a>
+          </p>
+        )
+      }
+    </section>
+
+    <a class="btn btn--whatsapp btn--block" target="_blank" rel="noopener" data-quiz-invite-friends><Icon name="whatsapp" /> Retar a mis amigas</a>
+    {
+      closed ? (
+        <button class="btn btn--ghost btn--block" type="button" data-quiz-close>Entendido</button>
+      ) : (
+        <button class="btn btn--ghost btn--block" type="button" data-quiz-bag>Ver mi bolsa</button>
+      )
+    }
+  </div>
+</dialog>
+
+<script>
+  import { formatMoney } from '../../client/cart';
+  import { applyWonCoupon, wonCouponText } from '../../client/coupon';
+  import { storyImage } from '../../client/quiz-story';
+  import { busy } from '../../client/ui';
+  import { artUrl } from '../../lib/utils/quiz-art';
+  import { FOR_WHOM, JEWELS, QUESTIONS, quizInvite, resultOf, validAnswers, type Jewel, type PublicQuiz } from '../../lib/utils/quiz';
+  import type { QuizPick } from '../../services/quiz/quiz.service';
+
+  const modal = document.querySelector<HTMLDialogElement>('[data-quiz-modal]')!;
+  const invites = document.querySelectorAll<HTMLElement>('[data-quiz-invite]');
+  const $ = <T extends HTMLElement>(name: string) => modal.querySelector<T>(`[data-quiz-${name}]`)!;
+  const form = $<HTMLFormElement>('form');
+  const { store, tag } = modal.dataset as { store: string; tag: string };
+  const STEPS = ['ask', 'result', 'form', 'won'] as const;
+  type Step = (typeof STEPS)[number];
+
+  let quiz: PublicQuiz | null = null;
+
+  // Las respuestas duran la visita: si abre una joya recomendada, al volver sigue en su resultado.
+  const KEY = 'quiz-respuestas';
+  let answers: number[] = [];
+  try {
+    const saved: unknown = JSON.parse(sessionStorage.getItem(KEY) ?? '[]');
+    if (validAnswers(saved)) answers = saved;
+  } catch {
+    // Sin almacenamiento, el juego empieza de cero en cada página.
+  }
+  function setAnswers(next: number[]) {
+    answers = next;
+    try {
+      sessionStorage.setItem(KEY, JSON.stringify(next));
+    } catch {
+      // Se quedan solo en esta página.
+    }
+  }
+
+  // ---------- Pantallas ----------
+  function show(step: Step, head: { eyebrow: string; title: string; tagline?: string; lead?: string; art?: Jewel }) {
+    STEPS.forEach((s) => ($(s).hidden = s !== step));
+    $('eyebrow').textContent = head.eyebrow;
+    $('heading').textContent = head.title;
+    $('tagline').textContent = head.tagline ?? '';
+    $('lead').textContent = head.lead ?? '';
+    $('track').hidden = step !== 'ask';
+    const art = $<HTMLImageElement>('art');
+    art.hidden = !head.art;
+    if (head.art) art.src = artUrl(head.art);
+    modal.scrollTop = 0;
+    if (modal.open) $('heading').focus({ preventScroll: true });
+  }
+
+  function ask() {
+    const i = answers.length;
+    const question = quiz!.content.questions[i]!;
+    show('ask', { eyebrow: `¿Qué joya eres? · ${i + 1} de ${QUESTIONS}`, title: question.text });
+    $('fill').style.width = `${((i + 1) / QUESTIONS) * 100}%`;
+    $('back').hidden = i === 0;
+    // Cada pregunta empieza por otra opción, para que no se note que siguen el mismo orden de resultados.
+    const order = JEWELS.map((_, n) => (i === FOR_WHOM ? n : (n + i) % JEWELS.length));
+    $('options').replaceChildren(
+      ...order.map((n) => {
+        const button = Object.assign(document.createElement('button'), { type: 'button', textContent: question.options[n]! });
+        button.addEventListener('click', () => {
+          if ($('options').querySelector('.is-chosen')) return;
+          button.classList.add('is-chosen');
+          setTimeout(() => {
+            setAnswers([...answers, n]);
+            if (answers.length < QUESTIONS) ask();
+            else result();
+          }, 220);
+        });
+        return button;
+      }),
+    );
+  }
+
+  let picksOf: Jewel | null = null;
+  async function loadPicks(jewel: Jewel) {
+    if (picksOf === jewel) return;
+    picksOf = jewel;
+    $('picks').hidden = true;
+    const res = await fetch(`/api/quiz?picks=${jewel}`).catch(() => null);
+    const { picks = [] } = res?.ok ? ((await res.json()) as { picks: QuizPick[] }) : {};
+    if (picksOf !== jewel) return;
+    $('list').replaceChildren(
+      ...picks.map((p) => {
+        const item = document.createElement('li');
+        const link = Object.assign(document.createElement('a'), { href: p.url, title: p.name });
+        const img = Object.assign(document.createElement('img'), { src: p.image ?? '/placeholder-jewelry.svg', alt: p.name, width: 160, height: 160 });
+        link.append(img, formatMoney(p.price));
+        item.append(link);
+        return item;
+      }),
+    );
+    $('picks').hidden = !picks.length;
+  }
+
+  function result() {
+    const jewel = resultOf(answers);
+    const { name, tagline, text } = quiz!.content.results[jewel];
+    show('result', { eyebrow: 'Tu resultado', title: `Eres ${name}`, tagline, lead: text, art: jewel });
+    $('register').textContent = `Quiero mi cupón de ${quiz!.percent}%`;
+    void loadPicks(jewel);
+  }
+
+  function register() {
+    const { percent, bonus } = quiz!;
+    show('form', { eyebrow: `Eres ${quiz!.content.results[resultOf(answers)].name}`, title: `Tu ${percent}% de descuento`, lead: 'Déjanos tus datos y el cupón es tuyo.' });
+    $('instagram').hidden = !bonus;
+    $('why').textContent = `Si compartes tu resultado en tu historia, así te encontramos para subir tu cupón a ${percent + bonus}%.`;
+    $('error').textContent = '';
+  }
+
+  async function won() {
+    const { won: prize, bonus, content } = quiz!;
+    const { result: jewel, code, percent, shared } = prize!;
+    const { name } = content.results[jewel];
+    show('won', { eyebrow: 'Tu cupón está listo', title: `Eres ${name}`, art: jewel });
+    $('code').textContent = code;
+    $('discount').textContent = `${percent}% de descuento`;
+    const extra = bonus > 0 && !shared;
+    $('share-title').textContent = extra ? `Súbelo a ${percent + bonus}%` : shared && bonus ? `¡Gracias por compartir! Tu cupón subió a ${percent}%` : 'Presume tu resultado';
+    $('steps').hidden = !extra;
+    $('promise').textContent = `Cuando veamos tu mención, tu mismo cupón sube a ${percent + bonus}%.`;
+    const privateNote = modal.querySelector<HTMLElement>('[data-quiz-private]');
+    if (privateNote) privateNote.hidden = !extra;
+    const invite = `¡Hola! En el juego de ${store} soy ${name}. ¿Y tú, qué joya eres? Descúbrelo y gana un cupón: ${location.origin}/?juego`;
+    $<HTMLAnchorElement>('invite-friends').href = `https://wa.me/?text=${encodeURIComponent(invite)}`;
+    void prepareStory(jewel);
+    $('next').textContent = wonCouponText(await applyWonCoupon(code));
+  }
+
+  function render() {
+    if (!quiz) return;
+    if (quiz.won) return void won();
+    if (validAnswers(answers)) return result();
+    ask();
+  }
+
+  // ---------- Imagen para la historia ----------
+  // Se crea antes del toque: el menú de compartir solo abre justo después de él.
+  let story: File | null = null;
+  const share = $<HTMLButtonElement>('share');
+  const save = $<HTMLButtonElement>('save');
+  const status = $('status');
+
+  async function prepareStory(jewel: Jewel) {
+    if (story) return;
+    try {
+      const file = await storyImage(jewel, quiz!.content.results[jewel]);
+      // Como texto y no como `blob:`: así también se puede guardar dejándola presionada dentro de Instagram.
+      $<HTMLImageElement>('story').src = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result as string);
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(file);
+      });
+      story = file;
+    } catch (err) {
+      console.error('[quiz] imagen', err);
+      status.textContent = 'No pudimos crear tu imagen. Cierra esta ventana y vuelve a abrirla.';
+      return;
+    }
+    // En computadora el menú de compartir no incluye Instagram.
+    const canShare = matchMedia('(pointer: coarse)').matches && Boolean(navigator.canShare?.({ files: [story] }));
+    share.hidden = !canShare;
+    save.classList.toggle('btn--gold', !canShare);
+    save.classList.toggle('btn--ghost', canShare);
+    $('how').textContent = canShare ? 'Toca "Compartir en mi historia", elige Instagram y luego Historia.' : 'Guarda la imagen y súbela a tu historia de Instagram.';
+    share.disabled = save.disabled = false;
+  }
+
+  const copyTag = (): Promise<boolean> => (navigator.clipboard?.writeText(tag) ?? Promise.reject()).then(() => true, () => false);
+
+  $('tag').addEventListener('click', async () => {
+    status.textContent = (await copyTag()) ? `Copiamos ${tag}. Pégalo en tu historia.` : `Escribe ${tag} en tu historia.`;
+  });
+
+  share.addEventListener('click', () => {
+    if (!story) return;
+    // Primero se copia y enseguida se comparte, sin esperar: el menú necesita el toque.
+    const copied = copyTag();
+    busy(share, () => navigator.share({ files: [story!] })).then(
+      async () => {
+        status.textContent = (await copied) ? `Copiamos ${tag}: pégalo como mención en tu historia.` : `No olvides mencionar a ${tag} en tu historia.`;
+      },
+      (err: Error) => {
+        if (err.name !== 'AbortError' && err.message !== 'busy') status.textContent = 'No se pudo abrir el menú de compartir. Guarda la imagen y súbela a tu historia.';
+      },
+    );
+  });
+
+  save.addEventListener('click', () => {
+    if (!story) return;
+    const href = URL.createObjectURL(story);
+    Object.assign(document.createElement('a'), { href, download: story.name }).click();
+    setTimeout(() => URL.revokeObjectURL(href), 10_000);
+    status.textContent = 'Búscala en tus descargas. Si no aparece, deja presionada la imagen de aquí arriba para guardarla.';
+  });
+
+  // ---------- Servidor ----------
+  async function request(init?: RequestInit): Promise<PublicQuiz | null> {
+    const res = await fetch('/api/quiz', init).catch(() => {
+      throw new Error('Sin conexión. Revisa tu internet e intenta de nuevo.');
+    });
+    const data = (await res.json().catch(() => ({}))) as { quiz?: PublicQuiz | null; error?: string };
+    if (!res.ok) throw new Error(data.error ?? 'No pudimos entregarte tu cupón. Intenta de nuevo.');
+    return data.quiz ?? null;
+  }
+
+  function update(next: PublicQuiz | null) {
+    quiz = next;
+    const invite = quiz && quizInvite(quiz);
+    invites.forEach((el) => {
+      el.hidden = !invite;
+      if (!invite) return;
+      el.querySelector('[data-quiz-title]')!.textContent = invite.title;
+      el.querySelector('[data-quiz-text]')!.textContent = invite.text;
+      el.querySelector('[data-quiz-open]')!.textContent = invite.action;
+    });
+  }
+
+  async function open() {
+    await loaded;
+    if (!quiz || modal.open) return;
+    modal.showModal();
+    render();
+  }
+  const loaded = request().then(update, () => {}); // Sin conexión se queda lo que traía la página.
+  invites.forEach((el) => el.querySelector('[data-quiz-open]')!.addEventListener('click', open));
+  // Liga para retar a las amigas: abre directo el juego.
+  if (new URLSearchParams(location.search).has('juego')) void open();
+
+  $('back').addEventListener('click', () => {
+    setAnswers(answers.slice(0, -1));
+    ask();
+  });
+  $('again').addEventListener('click', () => {
+    setAnswers([]);
+    ask();
+  });
+  $('register').addEventListener('click', register);
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const errorEl = $('error');
+    errorEl.textContent = '';
+    const data = new FormData(form);
+    const name = String(data.get('name')).trim();
+    const phone = String(data.get('phone'));
+    const fail = (field: string, message: string) => {
+      errorEl.textContent = message;
+      (form.elements.namedItem(field) as HTMLInputElement).focus();
+    };
+    if (name.length < 2) return fail('name', 'Escribe tu nombre.');
+    if (phone.replace(/\D/g, '').length < 10) return fail('phone', 'Escribe tu teléfono a 10 dígitos.');
+
+    busy(form.querySelector<HTMLButtonElement>('[type=submit]'), async () => {
+      const body = { answers, name, phone, instagram: data.get('instagram'), news: data.has('news') };
+      update(await request({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }));
+      render();
+    }).catch((err: Error) => err.message !== 'busy' && (errorEl.textContent = err.message));
+  });
+
+  modal.querySelectorAll('[data-quiz-close]').forEach((b) => b.addEventListener('click', () => modal.close()));
+  modal.querySelector('[data-quiz-bag]')?.addEventListener('click', () => {
+    modal.close();
+    window.dispatchEvent(new CustomEvent('cart:open'));
+  });
+</script>
+
+<style>
+  .quiz-top {
+    gap: 0.5rem;
+    padding: 1.6rem 1.5rem 0.9rem;
+  }
+  .quiz-top p:empty {
+    display: none;
+  }
+  .quiz-art {
+    width: 124px;
+    height: auto;
+    margin: -0.4rem auto 0.3rem;
+    filter: drop-shadow(0 10px 12px rgb(61 53 49 / 0.2));
+  }
+  .quiz-tagline {
+    text-align: center;
+    font: italic 400 1.3rem/1.2 var(--font-display);
+    color: #96733c;
+  }
+  .quiz-track {
+    overflow: hidden;
+    width: 120px;
+    height: 4px;
+    margin: 0.2rem auto 0.6rem;
+    border-radius: 999px;
+    background: #eadfca;
+  }
+  .quiz-track i {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: linear-gradient(90deg, var(--gold), #d9b45f);
+    transition: width 0.4s var(--ease);
+  }
+  .quiz-step {
+    padding-top: 0.2rem;
+  }
+  .quiz-options {
+    display: grid;
+    gap: 0.6rem;
+  }
+  /* Las opciones y las joyas se crean con JS: necesitan :global para recibir estilos. */
+  .quiz-options :global(button) {
+    min-height: 56px;
+    padding: 0.7rem 1rem;
+    border: 1px solid var(--gold-soft);
+    border-radius: var(--radius-sm);
+    background: var(--white-warm);
+    color: var(--ink);
+    font: 400 1.05rem/1.3 var(--font-body);
+    cursor: pointer;
+    transition: background 0.2s;
+  }
+  .quiz-options :global(button.is-chosen) {
+    border-color: var(--gold);
+    background: #f6ecd9;
+  }
+  @media (hover: hover) {
+    .quiz-options :global(button:hover) {
+      background: #fbf5ea;
+    }
+  }
+  .quiz-back {
+    justify-self: center;
+    min-height: 40px;
+    padding: 0 1rem;
+    border: 0;
+    background: transparent;
+    color: var(--ink-soft);
+    font: 400 0.9rem/1 var(--font-body);
+    cursor: pointer;
+  }
+  .quiz-picks {
+    display: grid;
+    gap: 0.5rem;
+  }
+  .quiz-picks ul {
+    display: flex;
+    justify-content: center;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .quiz-picks :global(li) {
+    flex: 0 1 25%;
+    min-width: 0;
+  }
+  .quiz-picks :global(a) {
+    display: grid;
+    gap: 0.25rem;
+    text-align: center;
+    font-size: 0.85rem;
+  }
+  .quiz-picks :global(img) {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1;
+    object-fit: cover;
+    border-radius: var(--radius-sm);
+    background: var(--beige-100);
+  }
+  .field small {
+    font-size: 0.8rem;
+    line-height: 1.4;
+    color: var(--ink-soft);
+  }
+  .quiz-share {
+    display: grid;
+    gap: 0.7rem;
+    padding: 1.1rem 1rem;
+    border-radius: var(--radius);
+    background: var(--rose-50);
+  }
+  .quiz-share h3 {
+    font-size: 1.5rem;
+    font-variant-numeric: lining-nums;
+    text-align: center;
+    text-wrap: balance;
+  }
+  .quiz-share__row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 1rem;
+  }
+  .quiz-share__row img {
+    flex: 0 0 108px;
+    width: 108px;
+    height: 192px;
+    border-radius: 8px;
+    background: var(--beige-100);
+    box-shadow: var(--shadow);
+  }
+  .quiz-share ol {
+    display: grid;
+    gap: 0.55rem;
+    margin: 0;
+    padding-left: 1.1rem;
+    font-size: 0.9rem;
+    line-height: 1.4;
+    color: var(--ink-soft);
+  }
+  .quiz-tag {
+    padding: 0.1rem 0.5rem;
+    border: 1px solid var(--gold-soft);
+    border-radius: 6px;
+    background: var(--white-warm);
+    color: var(--ink);
+    font: 500 0.88rem/1.5 var(--font-body);
+    cursor: copy;
+  }
+  .prize__small:empty {
+    display: none;
+  }
+  .prize__small a {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+</style>

@@ -21,6 +21,8 @@ export default defineConfig({
       PUBLIC_STORE_NAME: envField.string({ context: 'client', access: 'public', default: 'Joyería' }),
       PUBLIC_STORE_TAGLINE: envField.string({ context: 'client', access: 'public', default: 'Piezas delicadas para cada momento' }),
       PUBLIC_WHATSAPP_NUMBER: envField.string({ context: 'client', access: 'public', optional: true }),
+      // Usuario de Instagram de la tienda, sin @: es el que etiquetan al compartir "¿Qué joya eres?".
+      PUBLIC_INSTAGRAM_USER: envField.string({ context: 'client', access: 'public', default: 'joyeria_yuls' }),
       PUBLIC_CURRENCY: envField.string({ context: 'client', access: 'public', default: 'MXN' }),
       // Monto mínimo del pedido para envío gratis (0 desactiva el aviso).
       PUBLIC_FREE_SHIPPING_MIN: envField.number({ context: 'client', access: 'public', default: 500 }),

@@ -7,6 +7,7 @@ import AddedToCartModal from '../components/catalog/AddedToCartModal.astro';
 import DropModal from '../components/catalog/DropModal.astro';
 import ComingSoon from '../components/catalog/ComingSoon.astro';
 import HeroVideo from '../components/catalog/HeroVideo.astro';
+import QuizInvite from '../components/catalog/QuizInvite.astro';
 import { listCatalog } from '../services/products/catalog.service';
 import { getStoreDrop, isStoreClosed, storeCache } from '../services/drop/drop.service';
 import { CATEGORIES, type CatalogItem } from '../types/product';
@@ -57,6 +58,7 @@ const description = closed
     <HeroVideo />
 
     <section id="catalogo" class="container catalog">
+      <QuizInvite card />
       <form class="filters" role="search" data-filters onsubmit="return false">
         <label class="field filters__search">
           <span class="visually-hidden">Buscar</span>
