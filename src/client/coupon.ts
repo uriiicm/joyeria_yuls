@@ -57,14 +57,20 @@ export function removeCoupon() {
   set(null);
 }
 
+function savedCode(): string | null {
+  try {
+    return coupon?.code ?? localStorage.getItem(KEY);
+  } catch {
+    return null; // Sin almacenamiento no hay cupón guardado.
+  }
+}
+
+/** ¿Ya tiene un cupón puesto, aunque todavía se esté revisando? */
+export const hasCoupon = () => savedCode() !== null;
+
 /** Vuelve a revisar el cupón guardado: pudo activarse o usarse. */
 export async function refreshCoupon(): Promise<void> {
-  let code = coupon?.code ?? null;
-  try {
-    code ??= localStorage.getItem(KEY);
-  } catch {
-    // Sin almacenamiento no hay cupón guardado.
-  }
+  const code = savedCode();
   if (!code) return;
   await applyCoupon(code).catch((err: Error) => {
     if (!coupon) toast(err.message, 'info', 7000);

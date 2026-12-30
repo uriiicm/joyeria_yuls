@@ -1,0 +1,62 @@
+---
+import AdminLayout from '../../../layouts/AdminLayout.astro';
+---
+
+<AdminLayout title="Dinámicas" active="dynamics">
+  <h1 class="page-title">Dinámicas</h1>
+  <p class="page-sub">Elige una para lanzarla, ver cómo va y consultar quién participó.</p>
+  <div data-dynamics><p class="empty-state">Cargando…</p></div>
+</AdminLayout>
+
+<script>
+  import { api, requireAdminSession } from '../../../client/admin-session';
+  import { escapeHtml, toast } from '../../../client/ui';
+  import type { Dynamic } from '../../../services/dynamics/dynamics.service';
+
+  await requireAdminSession();
+  const host = document.querySelector<HTMLElement>('[data-dynamics]')!;
+
+  const card = (d: Dynamic) => `
+    <a class="dynamic card" href="${escapeHtml(d.href)}">
+      <span>
+        <strong>${escapeHtml(d.title)}</strong>
+        <small class="muted">${escapeHtml(d.description)}</small>
+        <small>${escapeHtml(d.status)}</small>
+      </span>
+      <span class="badge${d.active ? ' badge--available' : ''}">${d.active ? 'Activa' : 'Apagada'}</span>
+    </a>`;
+  // Las que están en curso van primero.
+  const group = (title: string, items: Dynamic[]) =>
+    items.length ? `<section class="section"><h2>${title}</h2><div class="list">${items.map(card).join('')}</div></section>` : '';
+
+  api<{ dynamics: Dynamic[] }>('/api/dynamics')
+    .then(({ dynamics }) => {
+      host.innerHTML = group('En curso', dynamics.filter((d) => d.active)) + group('Para lanzar', dynamics.filter((d) => !d.active));
+    })
+    .catch((err: Error) => {
+      host.innerHTML = '<p class="empty-state">No se pudieron cargar las dinámicas.</p>';
+      toast(err.message, 'error', 7000);
+    });
+</script>
+
+<style>
+  /* Las tarjetas se crean con JS (innerHTML): necesitan :global para recibir estilos. */
+  [data-dynamics] :global(.dynamic) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 1.1rem;
+  }
+  [data-dynamics] :global(.dynamic:hover) {
+    border-color: var(--gold-soft);
+  }
+  [data-dynamics] :global(.dynamic > span:first-child) {
+    display: grid;
+    gap: 0.15rem;
+  }
+  [data-dynamics] :global(strong) {
+    font-weight: 500;
+    font-size: 1.05rem;
+  }
+</style>
