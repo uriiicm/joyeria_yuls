@@ -40,7 +40,7 @@ const search = [item.name, item.code, item.category, item.apparentMaterial, item
         onerror="this.onerror=null;this.src='/placeholder-jewelry.svg'"
       />
       {item.availability === 'sold_out' && <span class="badge badge--sold_out product-card__flag">Agotado</span>}
-      {available && <span class="badge product-card__flag" data-card-held={item.id} hidden>Apartada</span>}
+      {available && <span class="badge product-card__flag product-card__flag--held" data-card-held={item.id} hidden>Apartada por <b class="product-card__timer" data-hold-timer={item.id}></b></span>}
     </div>
     <div class="product-card__body">
       <p class="product-card__code">{item.code}</p>
@@ -138,6 +138,16 @@ const search = [item.name, item.code, item.category, item.apparentMaterial, item
     top: 10px;
     left: 10px;
   }
+  /* Con el tiempo es más larga: abajo no choca con el corazón en tarjetas angostas. */
+  .product-card__flag--held {
+    top: auto;
+    bottom: 10px;
+  }
+  /* Cifras del mismo ancho: la etiqueta no brinca con cada segundo. */
+  .product-card__timer {
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
   .product-card [data-product][data-availability='sold_out'] img,
   [data-availability='sold_out'] .product-card__media img {
     filter: grayscale(0.35) opacity(0.8);
@@ -204,6 +214,15 @@ const search = [item.name, item.code, item.category, item.apparentMaterial, item
     }
   }
   @media (max-width: 420px) {
+    .product-card__flag--held {
+      left: 6px;
+      bottom: 6px;
+      padding-inline: 0.5rem;
+      gap: 0.25rem;
+      font-size: 0.68rem;
+      letter-spacing: 0;
+      text-transform: none;
+    }
     .product-card__name {
       font-size: 1.02rem;
     }
