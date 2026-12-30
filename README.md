@@ -271,7 +271,7 @@ Lo recomendable es generar 2 o 3 joyas reales con cada modelo y comparar la fide
 - La bolsa vive solo en el navegador del cliente (`localStorage`, `src/client/cart.ts`). No guarda datos personales en el servidor ni procesa pagos.
 - **Realizar pedido** abre `wa.me/<PUBLIC_WHATSAPP_NUMBER>` con el pedido ya escrito: nombre, código, precio y enlace de cada pieza, el total y, si aplica, la nota de envío gratis. El cliente solo toca *Enviar*.
 - Las joyas agotadas no se pueden agregar.
-- Al agregar una pieza, el servidor la **aparta 5 minutos** para esa visitante y las demás la ven como "Apartada por 3:01" en el catálogo, con el tiempo que falta para que se libere. Al tocar *Realizar pedido* el apartado se amplía **una sola vez a 30 minutos**; si no se marca como agotada en ese tiempo, vuelve a estar disponible.
+- Al agregar una pieza, el servidor la **aparta 5 minutos** para esa visitante y las demás la ven como "Apartada 3:01" en el catálogo, con el tiempo que falta para que se libere. Al tocar *Realizar pedido* el apartado se amplía **una sola vez a 30 minutos**; si no se marca como agotada en ese tiempo, vuelve a estar disponible.
 - Las reglas del apartado están en `src/lib/utils/holds.ts` y se prueban con `npm run test:holds`.
 
 ## 7.2 Drop de temporada
