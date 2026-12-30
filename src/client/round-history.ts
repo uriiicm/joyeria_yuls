@@ -32,6 +32,8 @@ interface Options<P, R> {
   result: (r: R) => string;
   /** Mensaje de WhatsApp para una persona. */
   message: (p: P, r: R) => string;
+  /** HTML con más datos o botones de una persona. */
+  extra?: (p: P, r: R) => string;
   /** Texto cuando nadie participó. */
   empty: string;
   /** Después de borrar, con la lista nueva. */
@@ -56,6 +58,7 @@ export function roundHistory<P extends Person, R extends Round<P>>(o: Options<P,
           <div class="person__name">${escapeHtml(p.name)}</div>
           <div class="muted small">${escapeHtml(fmtPhone(p.phone))} · ${escapeHtml(fmtDate(p.createdAt))}</div>
           <div class="small">${p.code ? `${escapeHtml(p.code)} · ${p.percent}% ` : ''}<span class="badge${p.news ? ' badge--available' : ''}">${p.news ? 'Acepta novedades' : 'Sin novedades'}</span></div>
+          ${o.extra?.(p, r) ?? ''}
         </div>
         <a class="btn btn--whatsapp btn--sm" href="https://wa.me/${escapeHtml(p.phone)}?text=${encodeURIComponent(o.message(p, r))}" target="_blank" rel="noopener">WhatsApp</a>
         <button class="person__delete" type="button" data-delete aria-label="Eliminar a ${escapeHtml(p.name)}" title="Eliminar">

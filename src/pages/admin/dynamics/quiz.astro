@@ -1,0 +1,479 @@
+---
+import AdminLayout from '../../../layouts/AdminLayout.astro';
+import RoundHistory from '../../../components/admin/RoundHistory.astro';
+import { artUrl } from '../../../lib/utils/quiz-art';
+import { DEFAULT_CONTENT, FOR_WHOM, JEWELS, LIMITS, MAX_PERCENT } from '../../../lib/utils/quiz';
+
+const label = (jewel: (typeof JEWELS)[number]) => DEFAULT_CONTENT.results[jewel].name;
+---
+
+<AdminLayout title="¿Qué joya eres?" active="dynamics">
+  <a class="back" href="/admin/dynamics">← Dinámicas</a>
+  <h1 class="page-title">¿Qué joya eres?</h1>
+  <p class="page-sub">Contestan 4 preguntas, ven qué joya son y reciben su cupón. Si lo comparten en Instagram, su cupón sube.</p>
+
+  <form class="launch" data-quiz-form novalidate>
+    <section class="card block">
+      <label class="switch-row">
+        <span>
+          <strong>Encender la dinámica</strong>
+          <small class="muted">En la tienda, y en la página de espera del drop, aparece la invitación a jugar.</small>
+        </span>
+        <input type="checkbox" class="switch" name="enabled" />
+      </label>
+      <label class="field">
+        <span>Nombre del lanzamiento (opcional)</span>
+        <input class="input" name="name" maxlength="60" placeholder="Ej. Día de las madres" autocomplete="off" />
+      </label>
+      <div class="pair">
+        <label class="field">
+          <span>Por jugar (%)</span>
+          <input class="input" type="number" name="percent" min="1" max={MAX_PERCENT} step="1" value="10" inputmode="numeric" />
+        </label>
+        <label class="field">
+          <span>Extra por compartir (%)</span>
+          <input class="input" type="number" name="bonus" min="0" max={MAX_PERCENT} step="1" value="10" inputmode="numeric" />
+        </label>
+      </div>
+      <p class="quiz-sum" aria-live="polite" data-sum></p>
+      <p class="muted small">Puedes cambiar los porcentajes cuando quieras: aplican a los cupones nuevos, y quien ya tiene el suyo conserva lo que se le prometió. Como los demás cupones, estos descuentan mientras haya un drop abierto.</p>
+    </section>
+    <div class="save-bar">
+      <button class="btn btn--gold" type="submit" data-save-quiz>Guardar dinámica</button>
+    </div>
+  </form>
+
+  <section class="section">
+    <h2>Personalizar</h2>
+    <div class="list">
+      <details class="card fold" data-stories>
+        <summary><strong>Imágenes para Instagram</strong><small class="muted">Así las comparten en su historia</small></summary>
+        <div class="stories" data-stories-list><p class="muted small">Creando imágenes…</p></div>
+      </details>
+
+      <details class="card fold">
+        <summary><strong>Preguntas y resultados</strong><small class="muted">Cambia los textos del juego</small></summary>
+        <form class="texts" data-content-form novalidate>
+          {
+            DEFAULT_CONTENT.questions.map((_, i) => (
+              <fieldset>
+                <legend>Pregunta {i + 1}</legend>
+                <input class="input" name={`q${i}`} maxlength={LIMITS.question} aria-label={`Pregunta ${i + 1}`} />
+                {i === FOR_WHOM && <p class="muted small">No cambia el resultado: te dice para quién busca.</p>}
+                <div class="pair">
+                  {JEWELS.map((jewel, n) => (
+                    <label class="field">
+                      <span>{i === FOR_WHOM ? `Opción ${n + 1}` : `Suma a ${label(jewel)}`}</span>
+                      <input class="input" name={`q${i}o${n}`} maxlength={LIMITS.option} />
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            ))
+          }
+          {
+            JEWELS.map((jewel) => (
+              <fieldset>
+                <legend><img src={artUrl(jewel)} alt="" width="40" height="46" /> Resultado {label(jewel)}</legend>
+                <div class="pair">
+                  <label class="field"><span>Nombre</span><input class="input" name={`${jewel}-name`} maxlength={LIMITS.name} /></label>
+                  <label class="field"><span>Frase corta</span><input class="input" name={`${jewel}-tagline`} maxlength={LIMITS.tagline} /></label>
+                </div>
+                <label class="field"><span>Texto</span><textarea class="input" name={`${jewel}-text`} rows="2" maxlength={LIMITS.text}></textarea></label>
+              </fieldset>
+            ))
+          }
+          <div class="save-bar"><button class="btn btn--gold" type="submit">Guardar textos</button></div>
+        </form>
+      </details>
+
+      <details class="card fold">
+        <summary><strong>Estilo de cada joya</strong><small class="muted" data-styles-count>Cuáles se recomiendan en cada resultado</small></summary>
+        <p class="muted small fold__note">Marca uno o dos por joya. Las que dicen "Propuesta" las elegimos por su nombre y descripción: toca un estilo para corregirlas.</p>
+        <ul class="styles" data-styles></ul>
+      </details>
+    </div>
+  </section>
+
+  <label class="field section" data-search-box hidden>
+    <span>Buscar participante</span>
+    <input class="input" type="search" placeholder="Nombre, teléfono o @instagram" autocomplete="off" autocapitalize="none" data-search />
+  </label>
+  <RoundHistory />
+
+  <template data-round-icon><img src={artUrl('diamante')} alt="" width="36" height="41" /></template>
+</AdminLayout>
+
+<script>
+  import { PUBLIC_STORE_NAME } from 'astro:env/client';
+  import { api, requireAdminSession } from '../../../client/admin-session';
+  import { storyImage } from '../../../client/quiz-story';
+  import { couponMessage, roundHistory } from '../../../client/round-history';
+  import { busy, escapeHtml, toast } from '../../../client/ui';
+  import { FOR_WHOM, JEWELS, type Jewel, type QuizContent, type QuizResult } from '../../../lib/utils/quiz';
+  import type { QuizPerson, QuizRound, StyledItem } from '../../../services/quiz/quiz.service';
+
+  await requireAdminSession();
+
+  const ENDPOINT = '/api/quiz/admin';
+  const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!;
+  const form = $<HTMLFormElement>('[data-quiz-form]');
+  const input = (name: string) => form.elements.namedItem(name) as HTMLInputElement;
+  const showError = (err: Error) => void (err.message !== 'busy' && toast(err.message, 'error', 7000));
+  const patch = (body: object) => api(ENDPOINT, { method: 'PATCH', body: JSON.stringify(body) });
+
+  let rounds: QuizRound[] = [];
+  let content: QuizContent;
+  let items: StyledItem[] = [];
+  const activeRound = () => rounds.find((r) => r.active) ?? null;
+  const people = (n: number) => (n === 1 ? '1 participante' : `${n} participantes`);
+
+  // ---------- Encendido y porcentajes ----------
+  function paintSum() {
+    const percent = Number(input('percent').value);
+    const bonus = Number(input('bonus').value);
+    $('[data-sum]').textContent = bonus ? `Su cupón empieza en ${percent}% y sube a ${percent + bonus}% cuando confirmas que compartió.` : `Su cupón es de ${percent}%, sin extra por compartir.`;
+  }
+  form.addEventListener('input', paintSum);
+
+  /** Apagada, propone los porcentajes del último lanzamiento. */
+  function renderForm() {
+    const active = activeRound();
+    input('enabled').checked = Boolean(active);
+    input('name').value = active?.name ?? '';
+    if (rounds[0]) {
+      input('percent').value = String(rounds[0].percent);
+      input('bonus').value = String(rounds[0].bonus);
+    }
+    paintSum();
+  }
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const enabled = input('enabled').checked;
+    const active = activeRound();
+    if (!enabled && !active) return toast('La dinámica está apagada. Enciéndela para lanzarla.');
+    if (!enabled && !confirm('¿Apagar la dinámica? Nadie más podrá jugar. Los cupones entregados siguen sirviendo.')) return;
+    const body = {
+      round: active?.id ?? null,
+      enabled,
+      name: input('name').value,
+      percent: Number(input('percent').value),
+      bonus: input('bonus').value === '' ? null : Number(input('bonus').value),
+    };
+    busy($<HTMLButtonElement>('[data-save-quiz]'), async () => {
+      ({ rounds } = await api<{ rounds: QuizRound[] }>(ENDPOINT, { method: 'PUT', body: JSON.stringify(body) }));
+      renderForm();
+      renderHistory();
+      toast(!enabled ? 'Dinámica apagada.' : active ? 'Cambios guardados.' : 'Dinámica activa: el juego ya se ve en la tienda.', 'success');
+    }).catch(showError);
+  });
+
+  // ---------- Textos ----------
+  const contentForm = $<HTMLFormElement>('[data-content-form]');
+  const text = (name: string) => contentForm.elements.namedItem(name) as HTMLInputElement;
+  const RESULT_FIELDS: (keyof QuizResult)[] = ['name', 'tagline', 'text'];
+
+  function renderContent() {
+    content.questions.forEach((q, i) => {
+      text(`q${i}`).value = q.text;
+      q.options.forEach((o, n) => (text(`q${i}o${n}`).value = o));
+    });
+    for (const jewel of JEWELS) for (const key of RESULT_FIELDS) text(`${jewel}-${key}`).value = content.results[jewel][key];
+  }
+
+  contentForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const next: QuizContent = {
+      questions: content.questions.map((_, i) => ({ text: text(`q${i}`).value, options: JEWELS.map((_, n) => text(`q${i}o${n}`).value) })),
+      results: Object.fromEntries(
+        JEWELS.map((j): [Jewel, QuizResult] => [j, { name: text(`${j}-name`).value, tagline: text(`${j}-tagline`).value, text: text(`${j}-text`).value }]),
+      ) as Record<Jewel, QuizResult>,
+    };
+    busy(contentForm.querySelector<HTMLButtonElement>('[type=submit]'), async () => {
+      await patch({ content: next });
+      content = next;
+      toast('Textos guardados.', 'success');
+      renderStyles();
+      renderHistory();
+      if (stories.open) await renderStories();
+      else storiesOf = null;
+    }).catch(showError);
+  });
+
+  // ---------- Imágenes para Instagram ----------
+  const stories = $<HTMLDetailsElement>('[data-stories]');
+  let storiesOf: QuizContent | null = null;
+  async function renderStories() {
+    if (!content || storiesOf === content) return;
+    storiesOf = content;
+    const files = await Promise.all(JEWELS.map((j) => storyImage(j, content.results[j])));
+    const host = $('[data-stories-list]');
+    host.querySelectorAll('img').forEach((img) => URL.revokeObjectURL(img.src));
+    host.replaceChildren(
+      ...files.map((file, i) => {
+        const href = URL.createObjectURL(file);
+        const link = Object.assign(document.createElement('a'), { href, download: file.name, title: 'Descargar' });
+        link.append(Object.assign(document.createElement('img'), { src: href, alt: `Imagen del resultado ${content.results[JEWELS[i]!].name}`, width: 1080, height: 1920 }));
+        return link;
+      }),
+    );
+  }
+  stories.addEventListener('toggle', () => stories.open && renderStories().catch(() => toast('No se pudieron crear las imágenes.', 'error')));
+
+  // ---------- Estilo de cada joya ----------
+  function paintCount() {
+    const count = (j: Jewel) => items.filter((i) => i.available && i.styles.includes(j)).length;
+    $('[data-styles-count]').textContent = `Disponibles: ${JEWELS.map((j) => `${content.results[j].name} ${count(j)}`).join(' · ')}`;
+  }
+  function renderStyles() {
+    paintCount();
+    // Primero las que faltan de estilo; las agotadas, al final.
+    const rank = (i: StyledItem) => (i.available ? 0 : 2) + (i.styles.length ? 1 : 0);
+    const chip = (i: StyledItem, j: Jewel) =>
+      `<button type="button" data-style="${j}" aria-pressed="${i.styles.includes(j)}">${escapeHtml(content.results[j].name)}</button>`;
+    $('[data-styles]').innerHTML = items.length
+      ? [...items]
+          .sort((a, b) => rank(a) - rank(b))
+          .map(
+            (i) => `
+        <li data-item="${escapeHtml(i.id)}">
+          <img src="${escapeHtml(i.image ?? '/placeholder-jewelry.svg')}" alt="" width="52" height="52" loading="lazy" />
+          <div>
+            <span>${escapeHtml(i.name)}</span>
+            <small class="muted">${escapeHtml(i.code)}${i.available ? '' : ' · Agotada'}<span data-origin>${origin(i)}</span></small>
+            <div class="chips">${JEWELS.map((j) => chip(i, j)).join('')}</div>
+          </div>
+        </li>`,
+          )
+          .join('')
+      : '<li class="muted small">Aún no hay joyas publicadas.</li>';
+  }
+  const origin = (i: StyledItem) => (i.styles.length ? (i.suggested ? ' · Propuesta' : '') : ' · Sin estilo');
+
+  $('[data-styles]').addEventListener('click', (e) => {
+    const btn = (e.target as Element).closest<HTMLButtonElement>('[data-style]');
+    if (!btn) return;
+    const row = btn.closest<HTMLElement>('[data-item]')!;
+    const item = items.find((i) => i.id === row.dataset.item)!;
+    const jewel = btn.dataset.style as Jewel;
+    const styles = item.styles.includes(jewel) ? item.styles.filter((s) => s !== jewel) : [...item.styles, jewel];
+    if (styles.length > 2) return toast('Máximo dos estilos por joya. Quita uno primero.');
+    // Una a la vez por joya: dos toques seguidos no deben cruzarse en el servidor.
+    const chips = [...row.querySelectorAll<HTMLButtonElement>('[data-style]')];
+    chips.forEach((c) => (c.disabled = true));
+    patch({ product: item.id, styles })
+      .then(() => {
+        Object.assign(item, { styles, suggested: false });
+        // Sin reordenar la lista: la joya que está editando no debe moverse de lugar.
+        chips.forEach((c) => c.setAttribute('aria-pressed', String(styles.includes(c.dataset.style as Jewel))));
+        row.querySelector('[data-origin]')!.textContent = origin(item);
+        paintCount();
+      })
+      .catch(showError)
+      .finally(() => chips.forEach((c) => (c.disabled = false)));
+  });
+
+  // ---------- Historial ----------
+  const search = $<HTMLInputElement>('[data-search]');
+  const plain = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  function applySearch() {
+    const term = plain(search.value.trim());
+    const digits = term.replace(/\D/g, '');
+    document.querySelectorAll<HTMLElement>('[data-round] [data-phone]').forEach((row) => {
+      const found = !term || plain(row.querySelector('div')!.textContent!).includes(term) || (digits.length > 2 && row.dataset.phone!.includes(digits));
+      row.hidden = !found;
+      if (term && found) row.closest('details')!.open = true;
+    });
+  }
+  search.addEventListener('input', applySearch);
+
+  const renderRounds = roundHistory<QuizPerson, QuizRound>({
+    endpoint: ENDPOINT,
+    title: (r) => r.name || '¿Qué joya eres?',
+    icon: () => $<HTMLTemplateElement>('[data-round-icon]').innerHTML,
+    prize: (r) => (r.bonus ? `${r.percent}% y ${r.percent + r.bonus}% si comparte` : `${r.percent}%`),
+    result: (r) => {
+      const shared = r.people.filter((p) => p.sharedAt).length;
+      return `${people(r.people.length)}${shared ? ` · ${shared} ${shared === 1 ? 'compartió' : 'compartieron'}` : ''}`;
+    },
+    extra: (p) => {
+      const instagram = p.instagram ? `<a href="https://instagram.com/${escapeHtml(p.instagram)}" target="_blank" rel="noopener">@${escapeHtml(p.instagram)}</a>` : 'Sin Instagram';
+      const button = p.sharedAt
+        ? `<button class="btn btn--ghost btn--sm" type="button" data-shared="false">Deshacer el extra</button>`
+        : `<button class="btn btn--gold btn--sm" type="button" data-shared="true">Sí compartió: ${p.percent + p.bonus}%</button>`;
+      return `<div class="small">${escapeHtml(content.results[p.result].name)} · ${escapeHtml(content.questions[FOR_WHOM]!.text)} ${escapeHtml(p.forWhom)}</div>
+          <div class="small person__ig">${instagram}${p.sharedAt ? ' · ✓ Compartió' : ''}</div>${p.bonus ? button : ''}`;
+    },
+    message: (p) =>
+      p.sharedAt
+        ? `Hola ${p.name}, te escribimos de ${PUBLIC_STORE_NAME}. ¡Gracias por compartir! Tu cupón ${p.code} ya subió a ${p.percent}% de descuento (un solo uso).`
+        : couponMessage(p.name, p.percent, p.code),
+    empty: 'Nadie ha jugado en este lanzamiento.',
+    onDelete: (next) => {
+      rounds = next;
+      $('[data-search-box]').hidden = !rounds.some((r) => r.people.length);
+      applySearch();
+    },
+  });
+  function renderHistory() {
+    renderRounds(rounds);
+    $('[data-search-box]').hidden = !rounds.some((r) => r.people.length);
+    applySearch();
+  }
+
+  $('[data-rounds]').addEventListener('click', (e) => {
+    const btn = (e.target as Element).closest<HTMLButtonElement>('[data-shared]');
+    if (!btn) return;
+    const round = rounds.find((r) => r.id === btn.closest<HTMLElement>('[data-round]')!.dataset.round)!;
+    const person = round.people.find((p) => p.phone === btn.closest<HTMLElement>('[data-phone]')!.dataset.phone)!;
+    const shared = btn.dataset.shared === 'true';
+    busy(btn, async () => {
+      await patch({ round: round.id, phone: person.phone, shared });
+      ({ rounds } = await api<{ rounds: QuizRound[] }>(ENDPOINT));
+      renderHistory();
+      toast(shared ? `Listo: el cupón de ${person.name} subió a ${person.percent + person.bonus}%.` : `El cupón de ${person.name} volvió a ${person.percent - person.bonus}%.`, 'success');
+    }).catch(showError);
+  });
+
+  api<{ rounds: QuizRound[]; content: QuizContent; items: StyledItem[] }>(ENDPOINT)
+    .then((data) => {
+      ({ rounds, content, items } = data);
+      renderForm();
+      renderContent();
+      renderStyles();
+      renderHistory();
+      if (stories.open) void renderStories();
+    })
+    .catch((err: Error) => {
+      renderRounds(null);
+      showError(err);
+    });
+</script>
+
+<style>
+  .launch {
+    display: grid;
+    gap: 1rem;
+  }
+  .pair {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: end;
+    gap: 0.75rem;
+  }
+  .pair .field,
+  .pair .input {
+    min-width: 0;
+  }
+  .quiz-sum {
+    padding: 0.6rem 0.8rem;
+    border-radius: var(--radius-sm);
+    background: #fbf5ea;
+    font-size: 0.92rem;
+  }
+  .fold summary {
+    display: grid;
+    padding: 0.9rem 1rem;
+    cursor: pointer;
+    list-style: none;
+  }
+  .fold summary::-webkit-details-marker {
+    display: none;
+  }
+  .fold strong {
+    font-weight: 500;
+  }
+  .fold__note {
+    padding: 0 1rem 0.75rem;
+  }
+  .stories {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+    gap: 0.75rem;
+    padding: 0 1rem 1rem;
+  }
+  .stories :global(img) {
+    width: 100%;
+    height: auto;
+    border-radius: var(--radius-sm);
+    box-shadow: var(--shadow);
+  }
+  .texts {
+    display: grid;
+    gap: 1.25rem;
+    padding: 0 1rem 1rem;
+  }
+  .texts fieldset {
+    display: grid;
+    gap: 0.75rem;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .texts legend {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 0.5rem;
+    padding: 0;
+    font: 500 1.25rem/1.2 var(--font-display);
+  }
+  .texts textarea.input {
+    min-height: 76px;
+  }
+  .styles {
+    margin: 0;
+    padding: 0 1rem 0.5rem;
+    list-style: none;
+  }
+  /* Las joyas se crean con JS (innerHTML): necesitan :global para recibir estilos. */
+  .styles :global(li) {
+    display: grid;
+    grid-template-columns: 52px 1fr;
+    gap: 0.85rem;
+    padding: 0.75rem 0;
+    border-top: 1px solid var(--line);
+  }
+  .styles :global(li > div) {
+    display: grid;
+    gap: 0.1rem;
+  }
+  .styles :global(li > img) {
+    width: 52px;
+    height: 52px;
+    border-radius: var(--radius-sm);
+    object-fit: cover;
+    background: var(--beige-100);
+  }
+  .styles :global(.chips) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin-top: 0.4rem;
+  }
+  .styles :global(.chips button) {
+    min-height: 36px;
+    padding: 0.3rem 0.8rem;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--white-warm);
+    color: var(--ink-soft);
+    font: 400 0.85rem/1 var(--font-body);
+    cursor: pointer;
+  }
+  .styles :global(.chips button[aria-pressed='true']) {
+    border-color: var(--gold);
+    background: #f6ecd9;
+    color: var(--ink);
+  }
+  :global(.person__ig a) {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  :global(.person [data-shared]) {
+    margin-top: 0.4rem;
+    white-space: nowrap;
+  }
+</style>
