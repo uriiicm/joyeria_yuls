@@ -1,5 +1,5 @@
 // Cliente de la API de Higgsfield (https://docs.higgsfield.ai). Solo servidor.
-import { HIGGSFIELD_API_KEY, HIGGSFIELD_MODEL } from 'astro:env/server';
+import { HIGGSFIELD_API_KEY, HIGGSFIELD_CONTENT_MODEL, HIGGSFIELD_MODEL } from 'astro:env/server';
 import { ApiError } from '../../lib/http';
 import type { GeneratedImageType, HiggsfieldJobStatus } from '../../types/product';
 import { NEGATIVE_PROMPTS } from './jewelry-prompts';
@@ -10,6 +10,16 @@ const MAX_RETRY_WAIT_MS = 15_000;
 
 export type HiggsfieldModel = typeof HIGGSFIELD_MODEL;
 export const ACTIVE_MODEL: HiggsfieldModel = HIGGSFIELD_MODEL;
+
+/** Modelo de las imágenes para historias (Admin → Contenido). */
+export const STORY_MODEL = HIGGSFIELD_CONTENT_MODEL;
+type AnyModel = HiggsfieldModel | typeof STORY_MODEL;
+
+/** Imagen vertical creada solo a partir del texto, sin foto de referencia. */
+export function buildStoryBody(prompt: string): Record<string, unknown> {
+  const body = { prompt, resolution: '2k', aspect_ratio: '9:16' };
+  return STORY_MODEL === 'marketing-studio/image' ? { ...body, quality: 'high', enhance_prompt: false } : body;
+}
 
 export interface SubmitResult {
   requestId: string;
@@ -126,7 +136,7 @@ function higgsfieldMessage(status: number, detail: unknown): string {
 }
 
 /** Costo estimado oficial en USD (POST /estimate/{endpoint-id}). */
-export async function estimateCost(model: HiggsfieldModel, body: Record<string, unknown>): Promise<string> {
+export async function estimateCost(model: AnyModel, body: Record<string, unknown>): Promise<string> {
   const data = await request<{ usd: string }>(`${BASE_URL}/estimate/${model}`, {
     method: 'POST',
     body: JSON.stringify(body),
@@ -135,7 +145,7 @@ export async function estimateCost(model: HiggsfieldModel, body: Record<string, 
 }
 
 export async function submitGeneration(
-  model: HiggsfieldModel,
+  model: AnyModel,
   body: Record<string, unknown>,
   idempotencyKey: string,
 ): Promise<SubmitResult> {

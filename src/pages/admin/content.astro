@@ -1,0 +1,499 @@
+---
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import Icon from '../../components/ui/Icon.astro';
+---
+
+<AdminLayout title="Contenido" active="content">
+  <h1 class="page-title">Contenido</h1>
+  <p class="page-sub">Imágenes para tus historias, con el logo y el estilo de la tienda.</p>
+
+  <form data-form>
+    <div data-themes><p class="empty-state">Cargando…</p></div>
+    <div class="go">
+      <button class="btn btn--gold" type="submit" data-generate disabled>Generar 3 imágenes</button>
+      <small class="muted" data-cost></small>
+    </div>
+  </form>
+
+  <section class="section" data-results-section>
+    <h2>Tus imágenes</h2>
+    <div class="batches" aria-live="polite" data-batches></div>
+  </section>
+
+  <dialog class="viewer" aria-label="Imagen en grande" data-viewer>
+    <button class="viewer__close" type="button" aria-label="Cerrar" data-close>×</button>
+    <div class="viewer__stage">
+      <button class="viewer__move" type="button" aria-label="Anterior" data-move="-1">‹</button>
+      <img alt="" width="1080" height="1920" data-big />
+      <button class="viewer__move" type="button" aria-label="Siguiente" data-move="1">›</button>
+    </div>
+    <div class="viewer__actions">
+      <button class="btn btn--gold" type="button" data-download><Icon name="download" /> Descargar</button>
+      <button class="btn btn--rose" type="button" data-share hidden>Compartir</button>
+    </div>
+  </dialog>
+</AdminLayout>
+
+<script>
+  import { api, requireAdminSession } from '../../client/admin-session';
+  import { contentStory } from '../../client/content-story';
+  import { busy, escapeHtml, sleep, toast } from '../../client/ui';
+  import type { PublicBatch } from '../../lib/utils/content';
+  import type { ThemeOption } from '../../services/content/content.service';
+
+  await requireAdminSession();
+
+  const ENDPOINT = '/api/content';
+  const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!;
+  const form = $<HTMLFormElement>('[data-form]');
+  const generate = $<HTMLButtonElement>('[data-generate]');
+  const host = $('[data-batches]');
+  const viewer = $<HTMLDialogElement>('[data-viewer]');
+  const showError = (err: Error) => void (err.message !== 'busy' && toast(err.message, 'error', 7000));
+
+  let batches: PublicBatch[] = [];
+
+  // ---------- Temáticas ----------
+  function renderThemes(themes: ThemeOption[]) {
+    const option = (t: ThemeOption) => `
+      <label class="theme card">
+        <input type="radio" name="theme" value="${escapeHtml(t.id)}" />
+        <span>
+          <strong>${escapeHtml(t.title)}</strong>
+          <small class="muted">${escapeHtml(t.description)}</small>
+          ${t.active === null ? '' : `<small class="badge${t.active ? ' badge--available' : ''}">${t.active ? 'Activa' : 'Apagada'}</small>`}
+        </span>
+      </label>`;
+    $('[data-themes]').innerHTML = [...new Set(themes.map((t) => t.group))]
+      .map((g) => `<fieldset class="group"><legend>${escapeHtml(g)}</legend><div class="themes">${themes.filter((t) => t.group === g).map(option).join('')}</div></fieldset>`)
+      .join('');
+  }
+  form.addEventListener('change', () => (generate.disabled = false));
+
+  // ---------- Imágenes ----------
+  // Cada imagen se arma aquí, una a la vez y solo cuando se va a ver: son grandes para un celular.
+  const files = new Map<string, Promise<{ file: File; url: string }>>();
+  let queue: Promise<unknown> = Promise.resolve();
+  const fileName = (b: PublicBatch, n: number) =>
+    `historia-${b.title.normalize('NFD').replace(/[^\w ]/g, '').trim().toLowerCase().replace(/\s+/g, '-')}-${n + 1}`;
+
+  function compose(b: PublicBatch, n: number) {
+    const { key, layout, copy } = b.images[n]!;
+    let made = files.get(key!);
+    if (!made) {
+      const next = queue.then(async () => {
+        const file = await contentStory(layout, copy, `/api/download?key=${encodeURIComponent(key!)}`, fileName(b, n));
+        return { file, url: URL.createObjectURL(file) };
+      });
+      queue = next.catch(() => {});
+      // Si falló (por ejemplo, sin internet), la siguiente vez se vuelve a intentar.
+      next.catch(() => files.delete(key!));
+      files.set(key!, (made = next));
+    }
+    return made;
+  }
+
+  const seen = new IntersectionObserver(
+    (entries) => {
+      for (const { isIntersecting, target } of entries) {
+        if (!isIntersecting) continue;
+        seen.unobserve(target);
+        const { batch, image } = (target as HTMLElement).dataset;
+        const b = batches.find((x) => x.id === batch);
+        if (!b) continue;
+        compose(b, Number(image)).then(
+          ({ url }) => {
+            target.innerHTML = `<img src="${url}" alt="${escapeHtml(b.images[Number(image)]!.copy.title)}" width="1080" height="1920" />`;
+          },
+          () => (target.innerHTML = '<span>No se pudo mostrar. Tócala para intentar otra vez.</span>'),
+        );
+      }
+    },
+    { rootMargin: '300px' },
+  );
+
+  const waiting = (b: PublicBatch) => b.images.some((i) => i.status === 'pending');
+  const when = (ts: number) => new Date(ts).toLocaleString('es-MX', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+
+  function shot(b: PublicBatch, n: number): string {
+    const i = b.images[n]!;
+    const data = `data-batch="${escapeHtml(b.id)}" data-image="${n}"`;
+    if (i.status === 'ready') return `<button class="shot" type="button" aria-label="Ver en grande: ${escapeHtml(i.copy.title)}" data-open ${data}><i class="spinner"></i></button>`;
+    if (i.status === 'pending') return '<div class="shot"><i class="spinner"></i><span>Creando…</span></div>';
+    return `<div class="shot shot--failed"><span>${escapeHtml(i.error ?? 'No se pudo crear.')}</span><button class="btn btn--ghost btn--sm" type="button" data-retry ${data}>Reintentar</button></div>`;
+  }
+
+  // Solo se vuelve a dibujar la generación que cambió: así no parpadean las demás.
+  function render() {
+    const old = new Map([...host.querySelectorAll<HTMLElement>('[data-id]')].map((el) => [el.dataset.id, el]));
+    const next = batches.map((b) => {
+      const state = JSON.stringify(b);
+      const kept = old.get(b.id);
+      if (kept?.dataset.state === state) return kept;
+      const el = document.createElement('article');
+      el.dataset.id = b.id;
+      el.dataset.state = state;
+      el.className = 'batch card';
+      el.innerHTML = `
+        <header>
+          <div><strong>${escapeHtml(b.title)}</strong><small class="muted">${when(b.createdAt)}</small></div>
+          <button class="btn btn--danger btn--sm" type="button" aria-label="Eliminar imágenes de ${escapeHtml(b.title)}" data-delete="${escapeHtml(b.id)}">Eliminar</button>
+        </header>
+        <div class="shots">${b.images.map((_, n) => shot(b, n)).join('')}</div>`;
+      el.querySelectorAll('[data-open]').forEach((s) => seen.observe(s));
+      return el;
+    });
+    if (next.length) host.replaceChildren(...next);
+    else host.innerHTML = '<p class="empty-state">Aquí aparecerán las imágenes que generes.</p>';
+  }
+
+  /** Consulta cada vez más espaciado mientras haya imágenes en curso. */
+  let polling = false;
+  async function poll() {
+    if (polling) return;
+    polling = true;
+    const until = Date.now() + 15 * 60_000;
+    let wait = 4000;
+    while (batches.some(waiting) && Date.now() < until) {
+      await sleep(wait);
+      wait = Math.min(wait + 1000, 10_000);
+      try {
+        batches = (await api<{ batches: PublicBatch[] }>(ENDPOINT)).batches;
+        render();
+      } catch {
+        // Sin conexión por un momento: se intenta en la siguiente vuelta.
+      }
+    }
+    polling = false;
+  }
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const theme = new FormData(form).get('theme');
+    if (!theme) return toast('Elige qué imágenes quieres generar.');
+    busy(generate, async () => {
+      generate.textContent = 'Enviando…';
+      try {
+        const { batch } = await api<{ batch: PublicBatch }>(ENDPOINT, { method: 'POST', body: JSON.stringify({ theme }) });
+        batches = [batch, ...batches.filter((b) => b.id !== batch.id)];
+        render();
+        $('[data-results-section]').scrollIntoView({ behavior: 'smooth' });
+        void poll();
+      } finally {
+        generate.textContent = 'Generar 3 imágenes';
+      }
+    }).catch(showError);
+  });
+
+  host.addEventListener('click', (e) => {
+    const el = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
+    if (!el) return;
+    if (el.dataset.open !== undefined) return void openViewer(el.dataset.batch!, Number(el.dataset.image));
+    if (el.dataset.retry !== undefined) {
+      busy(el, async () => {
+        const body = JSON.stringify({ batch: el.dataset.batch, image: Number(el.dataset.image) });
+        batches = (await api<{ batches: PublicBatch[] }>(ENDPOINT, { method: 'PATCH', body })).batches;
+        render();
+        void poll();
+      }).catch(showError);
+      return;
+    }
+    const id = el.dataset.delete;
+    if (!id || !confirm('¿Eliminar estas 3 imágenes? No se pueden recuperar.')) return;
+    busy(el, async () => {
+      await api(ENDPOINT, { method: 'DELETE', body: JSON.stringify({ batch: id }) });
+      batches = batches.filter((b) => b.id !== id);
+      render();
+    }).catch(showError);
+  });
+
+  // ---------- En grande ----------
+  const big = $<HTMLImageElement>('[data-big]');
+  const share = $<HTMLButtonElement>('[data-share]');
+  const download = $<HTMLButtonElement>('[data-download]');
+  let shown: { batch: string; image: number } | null = null;
+  let current: { file: File; url: string } | null = null;
+
+  async function openViewer(batch: string, image: number) {
+    const b = batches.find((x) => x.id === batch);
+    if (!b) return;
+    const mine = (shown = { batch, image });
+    current = null;
+    big.removeAttribute('src');
+    big.alt = b.images[image]!.copy.title;
+    share.disabled = download.disabled = true;
+    const several = b.images.filter((i) => i.status === 'ready').length > 1;
+    viewer.querySelectorAll<HTMLElement>('[data-move]').forEach((m) => (m.style.visibility = several ? '' : 'hidden'));
+    if (!viewer.open) viewer.showModal();
+    try {
+      const made = await compose(b, image);
+      if (shown !== mine) return;
+      current = made;
+      big.src = made.url;
+      share.disabled = download.disabled = false;
+      // En computadora el menú de compartir no incluye Instagram.
+      share.hidden = !(matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [made.file] }));
+    } catch {
+      if (shown === mine) toast('No se pudo abrir la imagen. Revisa tu internet e intenta de nuevo.', 'error');
+    }
+  }
+
+  function move(step: number) {
+    const b = batches.find((x) => x.id === shown?.batch);
+    if (!b) return;
+    const ready = b.images.flatMap((i, n) => (i.status === 'ready' ? [n] : []));
+    const next = ready[(ready.indexOf(shown!.image) + step + ready.length) % ready.length];
+    if (next !== undefined && next !== shown!.image) void openViewer(b.id, next);
+  }
+
+  viewer.addEventListener('click', (e) => {
+    const el = e.target as HTMLElement;
+    const step = el.closest<HTMLElement>('[data-move]')?.dataset.move;
+    if (step) return move(Number(step));
+    if (el.closest('[data-close]') || el === viewer || el.classList.contains('viewer__stage')) viewer.close();
+  });
+  viewer.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowLeft') move(-1);
+    if (e.key === 'ArrowRight') move(1);
+  });
+  viewer.addEventListener('close', () => (shown = null));
+
+  download.addEventListener('click', () => {
+    if (!current) return;
+    Object.assign(document.createElement('a'), { href: current.url, download: current.file.name }).click();
+  });
+  share.addEventListener('click', () => {
+    if (!current) return;
+    busy(share, () => navigator.share({ files: [current!.file] })).catch((err: Error) => {
+      if (err.name !== 'AbortError' && err.message !== 'busy') toast('No se pudo abrir el menú de compartir. Descarga la imagen.', 'error');
+    });
+  });
+
+  // ---------- Inicio ----------
+  api<{ batches: PublicBatch[]; themes: ThemeOption[] }>(`${ENDPOINT}?themes=1`)
+    .then((data) => {
+      renderThemes(data.themes);
+      batches = data.batches;
+      render();
+      void poll();
+    })
+    .catch((err: Error) => {
+      $('[data-themes]').innerHTML = '<p class="empty-state">No se pudieron cargar las temáticas. Recarga la página.</p>';
+      showError(err);
+    });
+  // El costo es informativo: si no se puede consultar, no se muestra.
+  api<{ usd: number }>(`${ENDPOINT}?estimate=1`)
+    .then(({ usd }) => ($('[data-cost]').textContent = `Costo aproximado: US$${usd.toFixed(2)} por las 3.`))
+    .catch(() => {});
+</script>
+
+<style>
+  /* Las tarjetas se crean con JS (innerHTML): necesitan :global para recibir estilos. */
+  [data-themes] :global(.group) {
+    margin: 0 0 1.25rem;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+  }
+  [data-themes] :global(legend) {
+    padding: 0;
+    margin-bottom: 0.6rem;
+    font: 500 1.45rem/1.15 var(--font-display);
+  }
+  [data-themes] :global(.themes) {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+    gap: 0.6rem;
+  }
+  [data-themes] :global(.theme) {
+    display: flex;
+    gap: 0.8rem;
+    align-items: flex-start;
+    padding: 0.95rem 1rem;
+    cursor: pointer;
+  }
+  [data-themes] :global(.theme:hover) {
+    border-color: var(--gold-soft);
+  }
+  [data-themes] :global(.theme:has(:checked)) {
+    border-color: var(--gold);
+    background: #fbf5ea;
+  }
+  [data-themes] :global(.theme:has(:focus-visible)) {
+    outline: 2px solid var(--gold);
+    outline-offset: 2px;
+  }
+  [data-themes] :global(.theme input) {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    margin: 0.2rem 0 0;
+    accent-color: var(--gold);
+    outline: none;
+  }
+  [data-themes] :global(.theme span) {
+    display: grid;
+    gap: 0.2rem;
+    justify-items: start;
+  }
+  [data-themes] :global(.theme strong) {
+    font-weight: 500;
+    line-height: 1.35;
+  }
+  [data-themes] :global(.theme small.muted) {
+    line-height: 1.4;
+  }
+  .go {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem 1rem;
+  }
+  .batches {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr));
+    gap: 0.9rem;
+  }
+  .batches :global(.empty-state) {
+    grid-column: 1 / -1;
+  }
+  .batches :global(.batch) {
+    padding: 0.9rem;
+    display: grid;
+    gap: 0.75rem;
+    align-content: start;
+  }
+  .batches :global(.batch header) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+  .batches :global(.batch header div) {
+    display: grid;
+  }
+  .batches :global(.batch strong) {
+    font-weight: 500;
+  }
+  .batches :global(.shots) {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.5rem;
+  }
+  .batches :global(.shot) {
+    aspect-ratio: 9 / 16;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 0.5rem;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    overflow: hidden;
+    background: var(--beige-100);
+    color: var(--ink-soft);
+    font: 400 0.8rem/1.35 var(--font-body);
+    text-align: center;
+  }
+  .batches :global(button.shot) {
+    cursor: zoom-in;
+  }
+  .batches :global(.shot img) {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .batches :global(.shot--failed) {
+    padding: 0.5rem;
+    background: var(--rose-50);
+  }
+  .batches :global(.shot--failed span) {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 6;
+    line-clamp: 6;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+  }
+  .batches :global(.shot--failed .btn) {
+    padding-inline: 0.7rem;
+  }
+  .viewer {
+    width: 100%;
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    margin: 0;
+    padding: calc(0.75rem + env(safe-area-inset-top)) 0.75rem calc(0.9rem + env(safe-area-inset-bottom));
+    border: 0;
+    background: rgb(43 36 32 / 0.94);
+  }
+  .viewer[open] {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) auto;
+    gap: 0.9rem;
+  }
+  .viewer::backdrop {
+    background: transparent;
+  }
+  .viewer__stage {
+    min-height: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: clamp(0.25rem, 2vw, 1.5rem);
+  }
+  .viewer__stage img {
+    min-width: 0;
+    width: auto;
+    height: auto;
+    max-width: 100%;
+    max-height: 100%;
+    border-radius: 10px;
+    background: rgb(255 253 249 / 0.08);
+  }
+  .viewer__move,
+  .viewer__close {
+    flex: none;
+    width: 44px;
+    height: 44px;
+    border: 0;
+    border-radius: 50%;
+    background: rgb(255 253 249 / 0.14);
+    color: var(--white-warm);
+    font: 400 1.7rem/1 var(--font-body);
+    cursor: pointer;
+  }
+  .viewer__close {
+    position: absolute;
+    top: calc(0.75rem + env(safe-area-inset-top));
+    right: 0.75rem;
+    z-index: 1;
+  }
+  /* En celular la imagen usa todo el ancho y las flechas van encima. */
+  @media (max-width: 640px) {
+    .viewer__stage {
+      position: relative;
+    }
+    .viewer__move {
+      position: absolute;
+      top: 50%;
+      margin-top: -22px;
+      background: rgb(43 36 32 / 0.55);
+    }
+    .viewer__move:first-child {
+      left: 0;
+    }
+    .viewer__move:last-child {
+      right: 0;
+    }
+    .viewer__close {
+      background: rgb(43 36 32 / 0.7);
+    }
+  }
+  .viewer__actions {
+    display: flex;
+    justify-content: center;
+    gap: 0.6rem;
+  }
+</style>

@@ -88,10 +88,11 @@ goal/round           Lanzamiento más reciente de "Meta entre todas". Solo el se
 goalRounds/{id}      { name, target, percent, consolation, closesAt, keepOpen, startedAt, reachedAt, endedAt, people/{tel} }  Sus lanzamientos. Solo el servidor.
 quiz                 { round, content, styles/{id} }  "¿Qué joya eres?": lanzamiento más reciente, textos y estilos de cada joya. Solo el servidor.
 quizRounds/{id}      { name, percent, bonus, startedAt, endedAt, people/{tel} }  Sus lanzamientos. Solo el servidor.
+content/{id}         { theme, title, model, createdAt, images[3] }  Imágenes para historias: diseño, texto, estado y fondo en R2. Solo el servidor.
 holds/{id}           { token, until, ordered }  Apartado temporal. Solo el servidor; vence por fecha, sin tareas programadas.
 ```
 
-En R2 los archivos quedan así: `products/{id}/original/original-<timestamp>.jpg` y `products/{id}/generated/{product|lifestyle}-<timestamp>.png`. Nunca se sobrescribe un archivo existente y la foto original se conserva siempre.
+En R2 los archivos quedan así: `products/{id}/original/original-<timestamp>.jpg` y `products/{id}/generated/{product|lifestyle}-<timestamp>.png`. Los fondos de las historias van en `content/{id}/{n}-{intento}.webp`. Nunca se sobrescribe un archivo existente y la foto original se conserva siempre.
 
 ---
 
@@ -318,6 +319,15 @@ En **Admin → Ajustes** se definen el nombre y las fechas de apertura y cierre 
 - Desde la misma página se cambian las preguntas y los resultados, se ven las imágenes y se marca el estilo de cada joya (máximo dos). Mientras no se marque, se usa una propuesta según su nombre y descripción.
 - Las reglas están en `src/lib/utils/quiz.ts` y se prueban con `npm run test:quiz`.
 
+## 7.8 Contenido para historias
+
+- En **Admin → Contenido** se elige una temática (lanzamiento, una de las dinámicas o invitación a la página) y se generan **3 imágenes** verticales de 1080 × 1920, cada una con foto, texto y diseño distintos. La siguiente vez que se pide la misma temática no se repiten ni las escenas ni los textos.
+- **La IA solo crea la foto de fondo.** El logo, los textos y la dirección de la tienda los pone el navegador (`src/client/content-story.ts`): así siempre salen bien escritos y con los colores y letras de la tienda. Las joyas de esas fotos son ilustrativas, no son piezas del catálogo.
+- Con una dinámica encendida, el texto dice su descuento (y la meta) reales; apagada, solo menciona "un cupón de descuento".
+- Las imágenes se ven en grande, se descargan y, en celular, se comparten. Si una falla se reintenta sola esa; Higgsfield no cobra las fallidas. **Eliminar** borra las tres, también de R2.
+- El modelo se elige con `HIGGSFIELD_CONTENT_MODEL`: `meta/muse-image-2.0/text-to-image` (por defecto, crea la escena desde cero en vertical) o `marketing-studio/image`. Usa la misma `HIGGSFIELD_API_KEY`.
+- Las temáticas, escenas y textos están en `src/lib/utils/content.ts` y se prueban con `npm run test:content`. Al sumar una dinámica nueva, agrega ahí su temática.
+
 ## 8. Endpoints
 
 Los endpoints `/api/*` requieren `Authorization: Bearer <Firebase ID token>` de la administradora, salvo `/api/favorites`, `/api/holds`, `/api/coupons/check`, `/api/hunt`, `/api/goal`, `/api/quiz` y `/api/membership/apply`, que son públicos. Las respuestas de error tienen la forma `{ error, code }`.
@@ -341,6 +351,7 @@ Los endpoints `/api/*` requieren `Authorization: Bearer <Firebase ID token>` de 
 | GET · PUT · DELETE | `/api/goal/admin` | PUT: `{ round, enabled, name, target, percent, consolation, closesAt, keepOpen }` · DELETE: `{ round, phone }`, `{ round }` o `{ all: true }` | `{ rounds }` · `{ rounds }` · `{ ok }` |
 | GET · POST | `/api/quiz` | GET: `?picks=perla` (opcional) · POST: `{ answers, name, phone, instagram, news }` | `{ quiz }` o `{ picks }` · `201 { quiz }` o `409` (público) |
 | GET · PUT · PATCH · DELETE | `/api/quiz/admin` | PUT: `{ round, enabled, name, percent, bonus }` · PATCH: `{ content }`, `{ product, styles }` o `{ round, phone, shared }` · DELETE: `{ round, phone }`, `{ round }` o `{ all: true }` | `{ rounds, content, items }` · `{ rounds }` · `{ ok }` · `{ ok }` |
+| GET · POST · PATCH · DELETE | `/api/content` | GET: `?themes=1` o `?estimate=1` (opcionales) · POST: `{ theme }` · PATCH: `{ batch, image }` · DELETE: `{ batch }` | `{ batches, themes? }` o `{ usd }` · `201 { batch }` · `{ batches }` · `{ ok }` |
 | GET | `/api/dynamics` | — | `{ dynamics }` |
 | GET · PUT · DELETE | `/api/hunt/admin` | PUT: `{ enabled, name, icon, total, percent }` · DELETE: `{ round, phone }`, `{ round }` o `{ all: true }` | `{ hunt, rounds }` · `{ hunt }` · `{ ok }` |
 
@@ -373,7 +384,7 @@ Ver `.env.example`. El esquema se valida con `astro:env` (`astro.config.mjs`): s
 | `FIREBASE_SERVICE_ACCOUNT_BASE64`, `ADMIN_UIDS` | Servidor | **Sí** |
 | `R2_*` | Servidor | **Sí** (excepto la URL pública) |
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | Servidor | **Sí** |
-| `HIGGSFIELD_API_KEY` (`<key-id>:<key-secret>`), `HIGGSFIELD_MODEL` | Servidor | **Sí** |
+| `HIGGSFIELD_API_KEY` (`<key-id>:<key-secret>`), `HIGGSFIELD_MODEL`, `HIGGSFIELD_CONTENT_MODEL` | Servidor | **Sí** |
 
 `PUBLIC_WHATSAPP_NUMBER` va en formato internacional sin `+` ni espacios. Ejemplo para México: `5215512345678`.
 
