@@ -10,6 +10,7 @@ import { whatsappLink } from '../../lib/utils/whatsapp';
 import FavoriteButton from '../../components/catalog/FavoriteButton.astro';
 import Icon from '../../components/ui/Icon.astro';
 import AddedToCartModal from '../../components/catalog/AddedToCartModal.astro';
+import HuntModal from '../../components/catalog/HuntModal.astro';
 import { PUBLIC_CURRENCY, PUBLIC_FREE_SHIPPING_MIN, PUBLIC_SITE_URL, PUBLIC_STORE_NAME } from 'astro:env/client';
 
 export const prerender = false;
@@ -164,6 +165,7 @@ const jsonLd = {
 
   <SiteFooter />
   <AddedToCartModal />
+  <HuntModal product={item.id} />
 </BaseLayout>
 
 <script>

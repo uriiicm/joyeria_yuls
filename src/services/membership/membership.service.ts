@@ -48,7 +48,7 @@ export async function saveMembershipSettings(input: unknown): Promise<Membership
   return settings;
 }
 
-const cleanName = (v: unknown, label: string) => {
+export const cleanName = (v: unknown, label: string) => {
   const s = typeof v === 'string' ? v.trim().replace(/\s+/g, ' ') : '';
   if (s.length < 2 || s.length > 60 || !/^[\p{L}' .-]+$/u.test(s)) throw new ApiError(400, `Escribe un ${label} válido.`);
   return s;

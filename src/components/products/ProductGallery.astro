@@ -76,6 +76,7 @@ const thumbs = list.map((src, i) => thumbnails[i] ?? src);
     display: none;
   }
   .gallery__slide {
+    position: relative; /* La dinámica de íconos escondidos se coloca sobre la foto. */
     margin: 0;
     scroll-snap-align: start;
     aspect-ratio: 1;

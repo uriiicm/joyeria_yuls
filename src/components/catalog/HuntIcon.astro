@@ -1,0 +1,63 @@
+---
+// Íconos dorados de la dinámica de íconos escondidos. Se dibujan aparte de la foto: nunca forman parte de ella.
+import type { HuntIcon } from '../../lib/utils/hunt';
+
+interface Props {
+  name: HuntIcon;
+  size?: number;
+}
+const { name, size = 40 } = Astro.props;
+---
+
+<svg class="hunt-icon" width={size} height={size} viewBox="0 0 48 48" aria-hidden="true" fill="#d9b45f" stroke="#7a5a22" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+  {
+    name === 'mariposa' && (
+      <>
+        <path d="M23 21C20 11 11 5 5 8c-3 6 1 16 17 17Z" />
+        <path d="M25 21c3-10 12-16 18-13 3 6-1 16-17 17Z" />
+        <path fill="#ecd394" d="M22.5 25C13 24 8 30 10 36c4 5 11 2 13-9Z" />
+        <path fill="#ecd394" d="M25.5 25C35 24 40 30 38 36c-4 5-11 2-13-9Z" />
+        <path fill="none" d="M10 12c3 5 7 8 11 10M38 12c-3 5-7 8-11 10M14 34c2-3 5-5 7-7M34 34c-2-3-5-5-7-7" stroke-width="1" />
+        <path fill="none" d="M23.5 16c-.5-4-2.5-6-5-7M24.5 16c.5-4 2.5-6 5-7" />
+        <path fill="#7a5a22" d="M24 15.5c1.5 0 2 1.5 2 3L25 34c-.2 1.5-1.8 1.5-2 0l-1-15.5c0-1.5.5-3 2-3Z" />
+      </>
+    )
+  }
+  {
+    name === 'corona' && (
+      <>
+        <path d="M8 34 5 15l10 8 9-14 9 14 10-8-3 19Z" />
+        <path fill="#ecd394" d="M8 34h32v5.5a1.5 1.5 0 0 1-1.5 1.5h-29A1.5 1.5 0 0 1 8 39.5Z" />
+        <circle fill="#ecd394" cx="5.5" cy="13.5" r="2.5" />
+        <circle fill="#ecd394" cx="24" cy="8" r="2.8" />
+        <circle fill="#ecd394" cx="42.5" cy="13.5" r="2.5" />
+        <path fill="#fff6df" d="m24 24 3 4-3 4-3-4Z" />
+        <circle fill="#fff6df" cx="14.5" cy="29.5" r="1.5" />
+        <circle fill="#fff6df" cx="33.5" cy="29.5" r="1.5" />
+      </>
+    )
+  }
+  {
+    name === 'estrella' && (
+      <>
+        <path d="m24 4 5.9 12.4 13.6 1.8-10 9.4 2.5 13.5L24 34.5l-12 6.6 2.5-13.5-10-9.4 13.6-1.8Z" />
+        <path fill="#ecd394" stroke="none" d="M24 8v24l-9.3 5 1.9-10.4-7.7-7.2 10.5-1.4Z" />
+      </>
+    )
+  }
+  {
+    name === 'cupido' && (
+      <>
+        <path fill="#fff6df" d="M19 25C15 16 8 13 3 15c0 3 1.5 5 3.5 6-1 2 .5 4.5 3 5-.5 2.5 4 5 9.5 3Z" />
+        <path d="M19 23c3-2.5 8-2 9.5 1 1.5 3.5 0 8-2 10.5l5 5.5c1 1.5-1 3-2.5 2l-6-5-4.5 5.5c-1.2 1.2-3.2 0-2.7-1.7L18 34c-2-3-2-8.5 1-11Z" />
+        <path d="M26.5 23.5 36 21c2 0 2 2.5.3 3l-8.8 4Z" />
+        <circle cx="23" cy="14.5" r="6.5" />
+        <path fill="#ecd394" d="M17 15c-2-1.5-1.5-4.5.5-5 0-2.5 3-4 5-2.7 2-1.5 5-.5 5.5 1.7 1.5.5 2 2 1.3 3.3-3 .7-5-.3-6-1.3-1 2.5-3.3 4-6.3 4Z" />
+        <path fill="none" stroke-width="1.8" d="M36 10c6 4 8 18 1 25" />
+        <path fill="none" stroke-width="1" d="M36 10 32 22.5 37 35" />
+        <path fill="none" d="M29 22.6h15" />
+        <path fill="#7a5a22" d="m43 20 4 2.6-4 2.6Z" />
+      </>
+    )
+  }
+</svg>
