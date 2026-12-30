@@ -1,0 +1,65 @@
+---
+// Aviso breve, abajo a la derecha, al guardar una joya con el corazón.
+import Icon from '../ui/Icon.astro';
+---
+
+<div class="fav-toast" role="status">
+  <p class="fav-toast__card" data-fav-toast hidden>
+    <span class="fav-toast__icon"><Icon name="heart" size={18} /></span>
+    Se agregó a favoritos
+  </p>
+</div>
+
+<script>
+  import { FAVORITES_EVENT, FAVORITE_ADDED_EVENT } from '../../client/favorites';
+
+  const card = document.querySelector<HTMLElement>('[data-fav-toast]')!;
+  let timer = 0;
+  const hide = () => {
+    clearTimeout(timer);
+    card.hidden = true;
+  };
+  // Cualquier cambio lo oculta (p. ej. al quitarla enseguida); si fue un alta, vuelve a aparecer.
+  window.addEventListener(FAVORITES_EVENT, hide);
+  window.addEventListener(FAVORITE_ADDED_EVENT, () => {
+    void card.offsetWidth; // Reinicia la animación al guardar varias seguidas.
+    card.hidden = false;
+    timer = window.setTimeout(hide, 3000);
+  });
+</script>
+
+<style>
+  .fav-toast {
+    position: fixed;
+    right: var(--gutter);
+    bottom: calc(var(--gutter) + env(safe-area-inset-bottom));
+    z-index: 80;
+    pointer-events: none;
+  }
+  .fav-toast__card {
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    margin: 0;
+    padding: 0.65rem 1.1rem 0.65rem 0.7rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--white-warm);
+    color: var(--ink);
+    box-shadow: var(--shadow-lg);
+    font-size: 0.92rem;
+    animation: fade-in 0.3s var(--ease);
+  }
+  .fav-toast__icon {
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: var(--rose-100);
+    color: var(--rose-600);
+  }
+  .fav-toast__icon :global(path) {
+    fill: currentColor;
+  }
+</style>
