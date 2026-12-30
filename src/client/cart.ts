@@ -8,6 +8,7 @@ import {
   PUBLIC_WHATSAPP_NUMBER,
 } from 'astro:env/client';
 import { discountOf } from '../lib/utils/coupons';
+import { siteUrl } from './site';
 
 export interface CartItem {
   id: string;
@@ -103,9 +104,9 @@ export const missingForFreeShipping = (items = currentCart()) =>
   FREE_SHIPPING_MIN > 0 ? Math.max(0, FREE_SHIPPING_MIN - cartTotal(items)) : 0;
 
 /** Mensaje de pedido listo para que el cliente solo toque "Enviar" en WhatsApp. */
-/** Enlace de la joya con el dominio desde el que el cliente está comprando. */
+/** Enlace de la joya con la dirección pública de la tienda. */
 const productUrl = (item: CartItem) =>
-  typeof window !== 'undefined' ? `${window.location.origin}/producto/${encodeURIComponent(item.id)}` : item.url;
+  typeof window !== 'undefined' ? `${siteUrl()}/producto/${encodeURIComponent(item.id)}` : item.url;
 
 export function orderMessage(items = currentCart()): string {
   const total = cartTotal(items);

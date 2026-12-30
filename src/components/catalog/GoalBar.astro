@@ -84,6 +84,7 @@ const bar = goal && goalBar(goal);
 
 <script>
   import { applyWonCoupon, wonCouponText } from '../../client/coupon';
+  import { siteUrl } from '../../client/site';
   import { busy } from '../../client/ui';
   import { goalBar, goalProgress, type PublicGoal } from '../../lib/utils/goal';
 
@@ -143,7 +144,7 @@ const bar = goal && goalBar(goal);
       $('code').textContent = goal.coupon.code;
       $('discount').textContent = `${goal.coupon.percent}% de descuento`;
     }
-    const invite = `¡Hola! En ${store} estamos juntándonos para ganar ${goal.percent}% de descuento. Ya somos ${goal.count} de ${goal.target}, ¿te sumas? ${location.origin}/`;
+    const invite = `¡Hola! En ${store} estamos juntándonos para ganar ${goal.percent}% de descuento. Ya somos ${goal.count} de ${goal.target}, ¿te sumas? ${siteUrl()}/`;
     $<HTMLAnchorElement>('invite').href = `https://wa.me/?text=${encodeURIComponent(invite)}`;
   }
 

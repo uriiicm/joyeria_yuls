@@ -61,6 +61,7 @@ import RoundHistory from '../../../components/admin/RoundHistory.astro';
   import { PUBLIC_STORE_NAME } from 'astro:env/client';
   import { api, requireAdminSession } from '../../../client/admin-session';
   import { couponMessage, roundHistory } from '../../../client/round-history';
+  import { siteUrl } from '../../../client/site';
   import { busy, toast } from '../../../client/ui';
   import type { GoalPerson, GoalRound } from '../../../services/goal/goal.service';
 
@@ -118,7 +119,7 @@ import RoundHistory from '../../../components/admin/RoundHistory.astro';
       if (p.code && p.percent) return couponMessage(p.name, p.percent, p.code);
       const hi = `Hola ${p.name}, te escribimos de ${PUBLIC_STORE_NAME}.`;
       if (!r.active) return hi;
-      return `${hi} Ya somos ${r.people.length} de ${r.target} para ganar ${r.percent}% de descuento. Invita a tus amigas a sumarse: ${location.origin}/`;
+      return `${hi} Ya somos ${r.people.length} de ${r.target} para ganar ${r.percent}% de descuento. Invita a tus amigas a sumarse: ${siteUrl()}/`;
     },
     empty: 'Nadie se ha registrado en este lanzamiento.',
     onDelete: renderStatus,

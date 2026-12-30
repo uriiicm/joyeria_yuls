@@ -105,6 +105,7 @@ const capture = `Hola, compartí mi resultado de "¿Qué joya eres?" en mi histo
   import { formatMoney } from '../../client/cart';
   import { applyWonCoupon, wonCouponText } from '../../client/coupon';
   import { storyImage } from '../../client/quiz-story';
+  import { siteUrl } from '../../client/site';
   import { busy } from '../../client/ui';
   import { artUrl } from '../../lib/utils/quiz-art';
   import { FOR_WHOM, JEWELS, QUESTIONS, quizInvite, resultOf, validAnswers, type Jewel, type PublicQuiz } from '../../lib/utils/quiz';
@@ -228,7 +229,7 @@ const capture = `Hola, compartí mi resultado de "¿Qué joya eres?" en mi histo
     $('promise').textContent = `Cuando veamos tu mención, tu mismo cupón sube a ${percent + bonus}%.`;
     const privateNote = modal.querySelector<HTMLElement>('[data-quiz-private]');
     if (privateNote) privateNote.hidden = !extra;
-    const invite = `¡Hola! En el juego de ${store} soy ${name}. ¿Y tú, qué joya eres? Descúbrelo y gana un cupón: ${location.origin}/?juego`;
+    const invite = `¡Hola! En el juego de ${store} soy ${name}. ¿Y tú, qué joya eres? Descúbrelo y gana un cupón: ${siteUrl()}/?juego`;
     $<HTMLAnchorElement>('invite-friends').href = `https://wa.me/?text=${encodeURIComponent(invite)}`;
     void prepareStory(jewel);
     $('next').textContent = wonCouponText(await applyWonCoupon(code));

@@ -1,5 +1,5 @@
 // Piezas comunes de las imágenes para historias (1080 × 1920): las de "¿Qué joya eres?" y las de la sección Contenido.
-import { PUBLIC_SITE_URL } from 'astro:env/client';
+import { siteUrl } from './site';
 
 export const W = 1080;
 export const H = 1920;
@@ -95,7 +95,7 @@ export function divider(ctx: CanvasRenderingContext2D, y: number, line: string, 
 
 /** Dirección de la tienda, dentro de un botón. `y` es la orilla de arriba. */
 export function sitePill(ctx: CanvasRenderingContext2D, y: number, color: string, onColor: string) {
-  const host = new URL(PUBLIC_SITE_URL ?? location.origin).host.replace(/^www\./, '');
+  const host = new URL(siteUrl()).host.replace(/^www\./, '');
   ctx.font = `500 34px ${BODY}`;
   if ('letterSpacing' in ctx) ctx.letterSpacing = '1px';
   const pill = Math.min(ctx.measureText(host).width, 760) + 96;
