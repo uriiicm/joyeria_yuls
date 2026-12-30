@@ -82,6 +82,8 @@ counters/productCode Contador del código. Solo el servidor.
 
 settings/drop        { enabled, name, startsAt, endsAt }  Drop de temporada. Solo el servidor.
 coupons/{código}     { percent, note, createdAt, state, order: { token, until } }  Cupón impreso. Solo el servidor.
+hunt                 { enabled, icon, percent, total, spots, claims }  Ronda de íconos escondidos. Solo el servidor.
+huntContacts/{tel}   { name, news, code, percent, createdAt }  Ganadoras. Solo el servidor.
 holds/{id}           { token, until, ordered }  Apartado temporal. Solo el servidor; vence por fecha, sin tareas programadas.
 ```
 
@@ -285,9 +287,17 @@ En **Admin → Ajustes** se definen el nombre y las fechas de apertura y cierre 
 - **Compartir por WhatsApp** envía una liga como `/favoritos/12-15-20`: los números son los de los códigos `JOY-…`, así que no se guarda nada en el servidor ni vence. La liga muestra lo que había en la lista al compartirla. Con el drop cerrado lleva a la página de espera.
 - La conversión entre códigos y liga está en `src/lib/utils/favorites.ts` y se prueba con `npm run test:favorites`.
 
+## 7.5 Íconos escondidos
+
+- En **Admin → Ajustes** se elige el ícono (mariposa, corona, estrella o cupido), cuántos cupones hay y el descuento. Al encenderla, los íconos se reparten al azar sobre la primera foto del **detalle** de las joyas disponibles: uno por cupón y, como máximo, en una de cada tres joyas a la vez.
+- El ícono es una capa sobre la foto; nunca se genera dentro de la imagen. Su lugar se pregunta al servidor al abrir la joya, así que no aparece en el código de la página.
+- Quien lo toca deja su nombre y teléfono, puede aceptar novedades (casilla opcional, sin marcar) y recibe un cupón de un solo uso, igual a los de **Admin → Cupones**, ya puesto en su bolsa.
+- Un cupón por teléfono y por navegador en cada ronda. Al encontrarse, o si la joya se agota, el ícono pasa a otra. Con el último cupón se apaga sola; encenderla otra vez empieza una ronda nueva.
+- Las reglas están en `src/lib/utils/hunt.ts` y se prueban con `npm run test:hunt`.
+
 ## 8. Endpoints
 
-Los endpoints `/api/*` requieren `Authorization: Bearer <Firebase ID token>` de la administradora, salvo `/api/favorites`, `/api/holds`, `/api/coupons/check` y `/api/membership/apply`, que son públicos. Las respuestas de error tienen la forma `{ error, code }`.
+Los endpoints `/api/*` requieren `Authorization: Bearer <Firebase ID token>` de la administradora, salvo `/api/favorites`, `/api/holds`, `/api/coupons/check`, `/api/hunt` y `/api/membership/apply`, que son públicos. Las respuestas de error tienen la forma `{ error, code }`.
 
 | Método | Ruta | Cuerpo | Respuesta |
 |---|---|---|---|
@@ -303,6 +313,8 @@ Los endpoints `/api/*` requieren `Authorization: Bearer <Firebase ID token>` de 
 | PUT · DELETE | `/api/holds` | `{ ids[] }` | `{ ok: true }` (público) |
 | GET · POST · PATCH · DELETE | `/api/coupons/admin` | POST: `{ percent, count, note? }` · PATCH: `{ code, state?, note? }` · DELETE: `{ code }` | `{ coupons }` · `201 { codes }` · `{ ok }` |
 | POST · PUT | `/api/coupons/check` | `{ code }` | `{ now, code, percent, phase, changesAt }`, `404` o `409` (público) |
+| GET · POST | `/api/hunt` | GET: `?product=` · POST: `{ product, name, phone, news }` | `{ hunt }` · `201 { code, percent }` o `409` (público) |
+| GET · PUT · DELETE | `/api/hunt/admin` | PUT: `{ enabled, icon, total, percent }` · DELETE: `{ phone }` | `{ hunt, contacts }` · `{ hunt }` · `{ ok }` |
 
 Códigos HTTP:
 - `401`: sin sesión o sesión expirada (`session_expired`).

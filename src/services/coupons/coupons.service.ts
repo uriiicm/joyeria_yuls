@@ -32,7 +32,7 @@ function cleanNote(v: unknown): string {
   return note;
 }
 
-function intBetween(v: unknown, min: number, max: number, message: string): number {
+export function intBetween(v: unknown, min: number, max: number, message: string): number {
   if (typeof v !== 'number' || !Number.isInteger(v) || v < min || v > max) throw new ApiError(400, message);
   return v;
 }
@@ -79,6 +79,9 @@ export async function deleteCoupon(input: unknown): Promise<void> {
   const { snapshot } = await ref(code).transaction(deleteFinished);
   if (snapshot.exists()) throw new ApiError(409, 'Solo se eliminan cupones usados o cancelados.');
 }
+
+/** Borra un cupón recién creado que nadie llegó a recibir. */
+export const discardCoupon = (code: string): Promise<void> => ref(code).remove();
 
 export async function checkCoupon(input: unknown, token: string): Promise<CouponCheck> {
   const code = normalizeCode(input);
