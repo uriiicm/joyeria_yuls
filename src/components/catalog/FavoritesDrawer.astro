@@ -30,6 +30,7 @@ import Icon from '../ui/Icon.astro';
 <script>
   import { formatMoney } from '../../client/cart';
   import { FAVORITES_EVENT, currentFavorites, saveFavorites, toggleFavorite } from '../../client/favorites';
+  import { siteUrl } from '../../client/site';
   import { escapeHtml } from '../../client/ui';
   import { favoritesList } from '../../lib/utils/favorites';
 
@@ -72,7 +73,7 @@ import Icon from '../ui/Icon.astro';
     $('[data-favs-empty]').hidden = shown.length > 0;
     $('[data-favs-foot]').hidden = shown.length === 0;
     $('[data-favs-message]').textContent = codes.length ? message : 'Toca el corazón de una joya para guardarla aquí.';
-    const link = `${location.origin}/favoritos/${favoritesList(shown.map((i) => i.code))}`;
+    const link = `${siteUrl()}/favoritos/${favoritesList(shown.map((i) => i.code))}`;
     $<HTMLAnchorElement>('[data-favs-share]').href =
       `https://wa.me/?text=${encodeURIComponent(`Mira mis joyas favoritas de ${root.dataset.store}:\n${link}`)}`;
   }
