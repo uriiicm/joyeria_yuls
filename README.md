@@ -84,6 +84,8 @@ settings/drop        { enabled, name, startsAt, endsAt }  Drop de temporada. Sol
 coupons/{código}     { percent, note, createdAt, state, order: { token, until } }  Cupón impreso. Solo el servidor.
 hunt                 { round, enabled, icon, percent, total, spots, claims }  Íconos escondidos, dinámica vigente. Solo el servidor.
 huntRounds/{id}      { name, icon, percent, total, startedAt, endedAt, people/{tel} }  Historial de lanzamientos. Solo el servidor.
+goal/round           Lanzamiento más reciente de "Meta entre todas". Solo el servidor.
+goalRounds/{id}      { name, target, percent, consolation, closesAt, keepOpen, startedAt, reachedAt, endedAt, people/{tel} }  Sus lanzamientos. Solo el servidor.
 holds/{id}           { token, until, ordered }  Apartado temporal. Solo el servidor; vence por fecha, sin tareas programadas.
 ```
 
@@ -297,9 +299,18 @@ En **Admin → Ajustes** se definen el nombre y las fechas de apertura y cierre 
 - El **historial** guarda cada lanzamiento por separado, con su nombre, fechas y la lista de personas que dejaron sus datos. Se puede eliminar un lanzamiento terminado o todos a la vez; el activo no se borra y los cupones entregados siguen sirviendo.
 - Las reglas están en `src/lib/utils/hunt.ts` y se prueban con `npm run test:hunt`.
 
+## 7.6 Dinámicas: meta entre todas
+
+- En **Admin → Dinámicas → Meta entre todas** se elige la meta de registros, la fecha de cierre, el descuento si se llega y el premio menor si no (0 = sin premio). Al encenderla aparece una barra con el avance en la tienda y en la página de espera del drop.
+- La clienta deja su nombre y WhatsApp. Cuenta un registro por número y por navegador en cada lanzamiento.
+- Al llegar a la meta se cierra y cada registrada recibe un cupón de un solo uso, igual a los de **Admin → Cupones**. Con **Seguir abierta después de llegar**, quien se registre antes del cierre también gana.
+- La clienta ve su cupón al volver desde el mismo navegador; la administradora puede enviárselo por WhatsApp desde el historial.
+- El cierre no usa tareas programadas: se resuelve, y se crean los cupones, en la primera visita posterior a la fecha.
+- Las reglas están en `src/lib/utils/goal.ts` y se prueban con `npm run test:goal`. El historial del panel es común a todas las dinámicas (`src/client/round-history.ts`).
+
 ## 8. Endpoints
 
-Los endpoints `/api/*` requieren `Authorization: Bearer <Firebase ID token>` de la administradora, salvo `/api/favorites`, `/api/holds`, `/api/coupons/check`, `/api/hunt` y `/api/membership/apply`, que son públicos. Las respuestas de error tienen la forma `{ error, code }`.
+Los endpoints `/api/*` requieren `Authorization: Bearer <Firebase ID token>` de la administradora, salvo `/api/favorites`, `/api/holds`, `/api/coupons/check`, `/api/hunt`, `/api/goal` y `/api/membership/apply`, que son públicos. Las respuestas de error tienen la forma `{ error, code }`.
 
 | Método | Ruta | Cuerpo | Respuesta |
 |---|---|---|---|
@@ -316,6 +327,8 @@ Los endpoints `/api/*` requieren `Authorization: Bearer <Firebase ID token>` de 
 | GET · POST · PATCH · DELETE | `/api/coupons/admin` | POST: `{ percent, count, note? }` · PATCH: `{ code, state?, note? }` · DELETE: `{ code }` | `{ coupons }` · `201 { codes }` · `{ ok }` |
 | POST · PUT | `/api/coupons/check` | `{ code }` | `{ now, code, percent, phase, changesAt }`, `404` o `409` (público) |
 | GET · POST | `/api/hunt` | GET: `?product=` · POST: `{ product, name, phone, news }` | `{ hunt }` · `201 { code, percent }` o `409` (público) |
+| GET · POST | `/api/goal` | POST: `{ name, phone, news }` | `{ goal }` · `201 { goal }` o `409` (público) |
+| GET · PUT · DELETE | `/api/goal/admin` | PUT: `{ round, enabled, name, target, percent, consolation, closesAt, keepOpen }` · DELETE: `{ round, phone }`, `{ round }` o `{ all: true }` | `{ rounds }` · `{ rounds }` · `{ ok }` |
 | GET | `/api/dynamics` | — | `{ dynamics }` |
 | GET · PUT · DELETE | `/api/hunt/admin` | PUT: `{ enabled, name, icon, total, percent }` · DELETE: `{ round, phone }`, `{ round }` o `{ all: true }` | `{ hunt, rounds }` · `{ hunt }` · `{ ok }` |
 

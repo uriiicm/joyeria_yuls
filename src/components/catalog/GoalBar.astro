@@ -1,0 +1,287 @@
+---
+// Dinámica "Meta entre todas": barra con el avance y modal para registrarse, invitar o ver el cupón.
+// El avance viene en la página; al cargar se pregunta de nuevo porque puede ser una copia guardada
+// y para saber si esta clienta ya se registró.
+import '../../styles/prize-modal.css';
+import Icon from '../ui/Icon.astro';
+import { goalBar, goalProgress } from '../../lib/utils/goal';
+import { findGoal } from '../../services/goal/goal.service';
+import { PUBLIC_STORE_NAME } from 'astro:env/client';
+
+interface Props {
+  /** En la página de espera va como tarjeta y no hay bolsa que abrir. */
+  card?: boolean;
+}
+const { card = false } = Astro.props;
+
+const goal = Astro.isPrerendered
+  ? null
+  : await findGoal(null).catch((err) => {
+      console.error('[goal]', err);
+      return null;
+    });
+const bar = goal && goalBar(goal);
+---
+
+<div class:list={['goal-bar', card && 'goal-bar--card']} data-goal hidden={!goal}>
+  <p><span data-goal-text>{bar?.text}</span></p>
+  <button type="button" aria-haspopup="dialog" data-goal-open>{bar?.action}</button>
+  <span class="goal-track" aria-hidden="true"><i data-goal-fill style={`width:${goal ? goalProgress(goal) : 0}%`}></i></span>
+</div>
+
+<dialog class="prize" data-goal-modal data-store={PUBLIC_STORE_NAME} aria-labelledby="goal-title">
+  <button class="prize__x" type="button" aria-label="Cerrar" data-goal-close><Icon name="close" size={20} /></button>
+
+  <div class="prize__medal" aria-hidden="true">
+    <svg width="54" height="54" viewBox="0 0 48 48" fill="#d9b45f" stroke="#7a5a22" stroke-width="1.4" stroke-linejoin="round">
+      <circle cx="12" cy="18" r="5" fill="#ecd394"></circle>
+      <circle cx="36" cy="18" r="5" fill="#ecd394"></circle>
+      <path d="M3 37c0-7 3.5-11 9-11s9 4 9 11ZM27 37c0-7 3.5-11 9-11s9 4 9 11Z" fill="#ecd394"></path>
+      <circle cx="24" cy="15" r="6"></circle>
+      <path d="M13 40c0-9 4.5-14 11-14s11 5 11 14Z"></path>
+    </svg>
+  </div>
+
+  <div class="prize__body">
+    <p class="eyebrow" data-goal-eyebrow></p>
+    <h2 id="goal-title" tabindex="-1" data-goal-title></h2>
+    <div class="goal-count" data-goal-count>
+      <span class="goal-track" aria-hidden="true"><i data-goal-fill></i></span>
+      <p><strong data-goal-total></strong></p>
+    </div>
+    <p class="prize__code" data-goal-coupon hidden><strong data-goal-code></strong><span data-goal-discount></span></p>
+    <p class="prize__text" data-goal-lead></p>
+  </div>
+
+  <form class="prize__body goal-section" data-goal-form novalidate hidden>
+    <label class="field">
+      <span>Nombre</span>
+      <input class="input" name="name" autocomplete="given-name" maxlength="60" required />
+    </label>
+    <label class="field">
+      <span>Teléfono (WhatsApp)</span>
+      <input class="input" name="phone" type="tel" inputmode="tel" autocomplete="tel-national" placeholder="10 dígitos" maxlength="20" required />
+    </label>
+    <label class="prize__news">
+      <input type="checkbox" name="news" />
+      <span>Quiero recibir por WhatsApp novedades y promociones de {PUBLIC_STORE_NAME}. Puedo darme de baja cuando quiera.</span>
+    </label>
+    <p class="prize__error" role="alert" data-goal-error></p>
+    <button class="btn btn--gold btn--block" type="submit">Quiero sumarme</button>
+    <p class="prize__small">Un registro por persona. Usamos tus datos para entregarte tu cupón.</p>
+  </form>
+
+  <div class="prize__body goal-section" data-goal-joined hidden>
+    <a class="btn btn--whatsapp btn--block" target="_blank" rel="noopener" data-goal-invite><Icon name="whatsapp" /> Invitar a mis amigas</a>
+    <button class="btn btn--ghost btn--block" type="button" data-goal-close>Ahora no</button>
+  </div>
+
+  <div class="prize__body goal-section" data-goal-won hidden>
+    <button class="btn btn--gold btn--block" type="button" data-goal-close>{card ? 'Entendido' : 'Seguir viendo joyas'}</button>
+    {!card && <button class="btn btn--ghost btn--block" type="button" data-goal-bag>Ver mi bolsa</button>}
+  </div>
+</dialog>
+
+<script>
+  import { applyWonCoupon, wonCouponText } from '../../client/coupon';
+  import { busy } from '../../client/ui';
+  import { goalBar, goalProgress, type PublicGoal } from '../../lib/utils/goal';
+
+  const root = document.querySelector<HTMLElement>('[data-goal]')!;
+  const modal = document.querySelector<HTMLDialogElement>('[data-goal-modal]')!;
+  const $ = <T extends HTMLElement>(name: string) => modal.querySelector<T>(`[data-goal-${name}]`)!;
+  const form = $<HTMLFormElement>('form');
+  const errorEl = $('error');
+  const store = modal.dataset.store!;
+  const fmtClose = new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
+
+  let goal: PublicGoal | null = null;
+
+  function texts(v: PublicGoal): { eyebrow: string; title: string; lead: string } {
+    const closes = fmtClose.format(v.closesAt);
+    const instead = v.consolation ? ` Si no llegamos, te toca ${v.consolation}% por participar.` : '';
+    if (v.coupon) {
+      return { eyebrow: v.reached ? '¡Lo logramos juntas!' : 'Gracias por sumarte', title: `Ganaste ${v.coupon.percent}% de descuento`, lead: '' };
+    }
+    if (v.phase === 'joined') {
+      const left = v.target - v.count;
+      return {
+        eyebrow: 'Ya estás dentro',
+        title: `¡Eres la número ${v.number}!`,
+        lead: `${left === 1 ? 'Falta 1' : `Faltan ${left}`} para que todas ganemos ${v.percent}% antes del ${closes}${closes.endsWith('.') ? '' : '.'}${instead} Vuelve aquí desde este celular para ver tu cupón.`,
+      };
+    }
+    if (v.reached) return { eyebrow: '¡Llegamos a la meta!', title: `${v.percent}% para ti también`, lead: `Regístrate antes del ${closes} y recibe tu cupón ahora mismo.` };
+    return {
+      eyebrow: 'Meta entre todas',
+      title: `Juntas ganamos ${v.percent}%`,
+      lead: `Si llegamos a ${v.target} registradas antes del ${closes}, todas reciben ${v.percent}% de descuento.${instead}`,
+    };
+  }
+
+  function render(next: PublicGoal | null) {
+    goal = next;
+    root.hidden = !goal;
+    if (!goal) return;
+    const bar = goalBar(goal);
+    root.querySelector('[data-goal-text]')!.textContent = bar.text;
+    root.querySelector('[data-goal-open]')!.textContent = bar.action;
+    document.querySelectorAll<HTMLElement>('[data-goal-fill]').forEach((el) => (el.style.width = `${goalProgress(goal!)}%`));
+    root.classList.toggle('goal-bar--won', goal.phase === 'won');
+
+    const { eyebrow, title, lead } = texts(goal);
+    $('eyebrow').textContent = eyebrow;
+    $('title').textContent = title;
+    $('lead').textContent = lead;
+    $('total').textContent = `${goal.count} de ${goal.target}`;
+    $('count').hidden = goal.phase === 'won';
+    form.hidden = goal.phase !== 'open';
+    $('joined').hidden = goal.phase !== 'joined';
+    $('won').hidden = goal.phase !== 'won';
+    $('coupon').hidden = !goal.coupon;
+    if (goal.coupon) {
+      $('code').textContent = goal.coupon.code;
+      $('discount').textContent = `${goal.coupon.percent}% de descuento`;
+    }
+    const invite = `¡Hola! En ${store} estamos juntándonos para ganar ${goal.percent}% de descuento. Ya somos ${goal.count} de ${goal.target}, ¿te sumas? ${location.origin}/`;
+    $<HTMLAnchorElement>('invite').href = `https://wa.me/?text=${encodeURIComponent(invite)}`;
+  }
+
+  /** Deja el cupón puesto en la bolsa y le dice qué sigue. */
+  async function useCoupon() {
+    if (goal?.coupon) $('lead').textContent = wonCouponText(await applyWonCoupon(goal.coupon.code));
+  }
+
+  async function request(init?: RequestInit): Promise<PublicGoal | null> {
+    const res = await fetch('/api/goal', init).catch(() => {
+      throw new Error('Sin conexión. Revisa tu internet e intenta de nuevo.');
+    });
+    const data = (await res.json().catch(() => ({}))) as { goal?: PublicGoal | null; error?: string };
+    if (!res.ok) throw new Error(data.error ?? 'No pudimos registrarte. Intenta de nuevo.');
+    return data.goal ?? null;
+  }
+  const loaded = request().then(render, () => {}); // Sin conexión se queda lo que traía la página.
+
+  root.querySelector('[data-goal-open]')!.addEventListener('click', async () => {
+    await loaded;
+    if (!goal) return;
+    modal.showModal();
+    await useCoupon();
+  });
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    errorEl.textContent = '';
+    const data = new FormData(form);
+    const name = String(data.get('name')).trim();
+    const phone = String(data.get('phone'));
+    const fail = (field: string, message: string) => {
+      errorEl.textContent = message;
+      (form.elements.namedItem(field) as HTMLInputElement).focus();
+    };
+    if (name.length < 2) return fail('name', 'Escribe tu nombre.');
+    if (phone.replace(/\D/g, '').length < 10) return fail('phone', 'Escribe tu teléfono a 10 dígitos.');
+
+    busy(form.querySelector<HTMLButtonElement>('[type=submit]'), async () => {
+      render(await request({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, phone, news: data.has('news') }) }));
+      $('title').focus();
+      modal.scrollTop = 0;
+      await useCoupon();
+    }).catch((err: Error) => err.message !== 'busy' && (errorEl.textContent = err.message));
+  });
+
+  modal.querySelectorAll('[data-goal-close]').forEach((b) => b.addEventListener('click', () => modal.close()));
+  modal.querySelector('[data-goal-bag]')?.addEventListener('click', () => {
+    modal.close();
+    window.dispatchEvent(new CustomEvent('cart:open'));
+  });
+</script>
+
+<style>
+  .goal-bar {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem 1rem;
+    padding: 0.35rem var(--gutter) calc(0.35rem + 3px);
+    background: #f6ecd9;
+    color: var(--ink);
+    font-size: 0.9rem;
+    line-height: 1.3;
+  }
+  .goal-bar p {
+    font-variant-numeric: lining-nums tabular-nums;
+    text-wrap: balance;
+  }
+  .goal-bar button {
+    flex-shrink: 0;
+    min-height: 36px;
+    padding: 0.3rem 0.95rem;
+    border: 0;
+    border-radius: 999px;
+    background: var(--ink);
+    color: var(--white-warm);
+    font: 500 0.82rem/1 var(--font-body);
+    letter-spacing: 0.03em;
+    cursor: pointer;
+  }
+  .goal-track {
+    display: block;
+    overflow: hidden;
+    height: 10px;
+    border-radius: 999px;
+    background: #eadfca;
+  }
+  .goal-track i {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: linear-gradient(90deg, var(--gold), #d9b45f);
+    transition: width 0.8s var(--ease);
+  }
+  .goal-bar > .goal-track {
+    position: absolute;
+    inset: auto 0 0;
+    height: 3px;
+    border-radius: 0;
+  }
+  .goal-bar--won > .goal-track {
+    display: none;
+  }
+  /* Página de espera: tarjeta sobre el fondo oscuro, con la barra a la vista. */
+  .goal-bar--card {
+    flex-direction: column;
+    gap: 0.8rem;
+    width: min(100%, 440px);
+    padding: 1.2rem 1.3rem 1.3rem;
+    border-radius: var(--radius);
+    background: #fbf5ea;
+    font-size: 1.05rem;
+  }
+  .goal-bar--card > .goal-track {
+    position: static;
+    order: 1;
+    width: 100%;
+    height: 10px;
+    border-radius: 999px;
+  }
+  .goal-bar--card button {
+    order: 2;
+    width: 100%;
+    min-height: 46px;
+    font-size: 0.95rem;
+  }
+  .goal-count {
+    display: grid;
+    gap: 0.35rem;
+    text-align: center;
+  }
+  .goal-count strong {
+    font-weight: 500;
+    font-variant-numeric: lining-nums tabular-nums;
+  }
+  .goal-section {
+    padding-top: 0;
+  }
+</style>

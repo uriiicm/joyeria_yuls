@@ -65,8 +65,17 @@ function savedCode(): string | null {
   }
 }
 
-/** ¿Ya tiene un cupón puesto, aunque todavía se esté revisando? */
-export const hasCoupon = () => savedCode() !== null;
+/** Pone un cupón recién ganado, sin reemplazar otro que ya tuviera. Dice si quedó puesto. */
+export async function applyWonCoupon(code: string): Promise<boolean> {
+  if ((savedCode() ?? code) !== code) return false;
+  return applyCoupon(code).then(() => true, () => false);
+}
+
+/** Qué hacer con el código que acaba de recibir. */
+export const wonCouponText = (applied: boolean) =>
+  applied
+    ? `Ya está puesto en tu bolsa${coupon?.phase === 'waiting' ? ' y se activa cuando abra el próximo drop' : ''}. Tómale captura para no perder el código.`
+    : 'Tómale captura: escribe este código en tu bolsa cuando quieras usarlo.';
 
 /** Vuelve a revisar el cupón guardado: pudo activarse o usarse. */
 export async function refreshCoupon(): Promise<void> {

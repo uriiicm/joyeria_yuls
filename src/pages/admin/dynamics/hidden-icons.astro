@@ -1,5 +1,6 @@
 ---
 import AdminLayout from '../../../layouts/AdminLayout.astro';
+import RoundHistory from '../../../components/admin/RoundHistory.astro';
 import HuntIcon from '../../../components/catalog/HuntIcon.astro';
 import { HUNT_ICONS } from '../../../lib/utils/hunt';
 ---
@@ -56,20 +57,14 @@ import { HUNT_ICONS } from '../../../lib/utils/hunt';
     </div>
   </form>
 
-  <section class="section">
-    <div class="history">
-      <h2>Historial</h2>
-      <button class="btn btn--danger btn--sm" type="button" data-delete-all hidden>Eliminar historial</button>
-    </div>
-    <div class="list" data-rounds><p class="empty-state">Cargando…</p></div>
-  </section>
+  <RoundHistory />
 
   {HUNT_ICONS.map((icon) => <template data-icon-tpl={icon}><HuntIcon name={icon} size={36} /></template>)}
 </AdminLayout>
 
 <script>
-  import { PUBLIC_STORE_NAME } from 'astro:env/client';
   import { api, requireAdminSession } from '../../../client/admin-session';
+  import { couponMessage, roundHistory } from '../../../client/round-history';
   import { busy, escapeHtml, toast } from '../../../client/ui';
   import type { AdminHunt, HuntPerson, HuntRound } from '../../../services/hunt/hunt.service';
 
@@ -77,14 +72,8 @@ import { HUNT_ICONS } from '../../../lib/utils/hunt';
 
   const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!;
   const form = $<HTMLFormElement>('[data-hunt-form]');
-  const roundsEl = $('[data-rounds]');
-  const deleteAll = $<HTMLButtonElement>('[data-delete-all]');
   const input = (name: string) => form.elements.namedItem(name) as HTMLInputElement;
   const showError = (err: Error) => void (err.message !== 'busy' && toast(err.message, 'error', 7000));
-
-  const fmtDay = (ts: number) => new Intl.DateTimeFormat('es-MX', { dateStyle: 'medium' }).format(ts);
-  const fmtDate = (ts: number) => new Intl.DateTimeFormat('es-MX', { dateStyle: 'medium', timeStyle: 'short' }).format(ts);
-  const fmtPhone = (d: string) => (d.length === 12 && d.startsWith('52') ? `${d.slice(2, 5)} ${d.slice(5, 8)} ${d.slice(8)}` : `+${d}`);
 
   function renderHunt(h: AdminHunt) {
     input('enabled').checked = h.enabled;
@@ -101,54 +90,15 @@ import { HUNT_ICONS } from '../../../lib/utils/hunt';
       .join('');
   }
 
-  const person = (p: HuntPerson) => {
-    const msg = encodeURIComponent(`Hola ${p.name}, te escribimos de ${PUBLIC_STORE_NAME}. Tu cupón de ${p.percent}% de descuento es ${p.code} (un solo uso).`);
-    return `
-      <li class="person" data-phone="${escapeHtml(p.phone)}">
-        <div>
-          <div class="person__name">${escapeHtml(p.name)}</div>
-          <div class="muted small">${escapeHtml(fmtPhone(p.phone))} · ${escapeHtml(fmtDate(p.createdAt))}</div>
-          <div class="small">${escapeHtml(p.code)} · ${p.percent}% <span class="badge${p.news ? ' badge--available' : ''}">${p.news ? 'Acepta novedades' : 'Sin novedades'}</span></div>
-        </div>
-        <a class="btn btn--whatsapp btn--sm" href="https://wa.me/${escapeHtml(p.phone)}?text=${msg}" target="_blank" rel="noopener">WhatsApp</a>
-        <button class="person__delete" type="button" data-delete aria-label="Eliminar a ${escapeHtml(p.name)}" title="Eliminar">
-          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l.9 12.2a1.5 1.5 0 0 0 1.5 1.3h6.2a1.5 1.5 0 0 0 1.5-1.3L17.5 7M10 11v5.5M14 11v5.5" /></svg>
-        </button>
-      </li>`;
-  };
-
-  const roundName = (r: HuntRound) => r.name || `${r.icon[0]!.toUpperCase()}${r.icon.slice(1)}`;
-
-  function renderRounds(rounds: HuntRound[]) {
-    // Conserva abiertos los que la administradora estaba viendo; al entrar, abre el más reciente.
-    const shown = [...roundsEl.querySelectorAll<HTMLDetailsElement>('details')];
-    const open = new Set(shown.length ? shown.filter((d) => d.open).map((d) => d.dataset.round) : [rounds[0]?.id]);
-    const ended = rounds.filter((r) => !r.active).length;
-    deleteAll.hidden = !ended;
-    deleteAll.dataset.count = String(ended);
-    roundsEl.innerHTML = rounds.length
-      ? rounds
-          .map((r) => {
-            const dates = r.active ? `Desde el ${fmtDay(r.startedAt)}` : `${fmtDay(r.startedAt)}${r.endedAt && fmtDay(r.endedAt) !== fmtDay(r.startedAt) ? ` al ${fmtDay(r.endedAt)}` : ''}`;
-            const people = r.people.length === 1 ? '1 persona' : `${r.people.length} personas`;
-            return `
-              <details class="round card" data-round="${escapeHtml(r.id)}"${open.has(r.id) ? ' open' : ''}>
-                <summary>
-                  ${$<HTMLTemplateElement>(`[data-icon-tpl="${r.icon}"]`).innerHTML}
-                  <span class="round__info">
-                    <strong>${escapeHtml(roundName(r))}</strong>
-                    <small class="muted">${escapeHtml(dates)} · ${r.total} ${r.total === 1 ? 'cupón' : 'cupones'} de ${r.percent}%</small>
-                    <small>${people}</small>
-                  </span>
-                  <span class="badge${r.active ? ' badge--available' : ''}">${r.active ? 'Activa' : 'Terminada'}</span>
-                </summary>
-                ${r.people.length ? `<ul class="people">${r.people.map(person).join('')}</ul>` : '<p class="people muted small">Nadie ha encontrado el ícono en este lanzamiento.</p>'}
-                ${r.active ? '' : '<div class="round__foot"><button class="btn btn--danger btn--sm" type="button" data-delete-round>Eliminar este lanzamiento</button></div>'}
-              </details>`;
-          })
-          .join('')
-      : '<p class="empty-state">Aún no la has lanzado. Aquí verás cada lanzamiento con sus participantes.</p>';
-  }
+  const renderRounds = roundHistory<HuntPerson, HuntRound>({
+    endpoint: '/api/hunt/admin',
+    title: (r) => r.name || `${r.icon[0]!.toUpperCase()}${r.icon.slice(1)}`,
+    icon: (r) => $<HTMLTemplateElement>(`[data-icon-tpl="${r.icon}"]`).innerHTML,
+    prize: (r) => `${r.total} ${r.total === 1 ? 'cupón' : 'cupones'} de ${r.percent}%`,
+    result: (r) => (r.people.length === 1 ? '1 persona' : `${r.people.length} personas`),
+    message: (p) => couponMessage(p.name, p.percent, p.code),
+    empty: 'Nadie ha encontrado el ícono en este lanzamiento.',
+  });
 
   async function load() {
     const { hunt, rounds } = await api<{ hunt: AdminHunt; rounds: HuntRound[] }>('/api/hunt/admin');
@@ -173,61 +123,13 @@ import { HUNT_ICONS } from '../../../lib/utils/hunt';
     }).catch(showError);
   });
 
-  function remove(btn: HTMLButtonElement, body: object, done: string) {
-    busy(btn, async () => {
-      await api('/api/hunt/admin', { method: 'DELETE', body: JSON.stringify(body) });
-      toast(done, 'success');
-      renderRounds((await api<{ rounds: HuntRound[] }>('/api/hunt/admin')).rounds);
-    }).catch(showError);
-  }
-
-  roundsEl.addEventListener('click', (e) => {
-    const btn = (e.target as Element).closest<HTMLButtonElement>('[data-delete]');
-    if (!btn) return;
-    const row = btn.closest<HTMLElement>('[data-phone]')!;
-    const round = btn.closest<HTMLElement>('[data-round]')!.dataset.round;
-    if (!confirm(`¿Eliminar los datos de ${row.querySelector('.person__name')?.textContent ?? ''}? Su cupón sigue sirviendo.`)) return;
-    remove(btn, { round, phone: row.dataset.phone }, 'Datos eliminados.');
-  });
-
-  roundsEl.addEventListener('click', (e) => {
-    const btn = (e.target as Element).closest<HTMLButtonElement>('[data-delete-round]');
-    if (!btn) return;
-    const card = btn.closest<HTMLElement>('[data-round]')!;
-    if (!confirm(`¿Eliminar "${card.querySelector('strong')?.textContent ?? ''}" con los datos de sus participantes? No se puede deshacer. Los cupones entregados siguen sirviendo.`)) return;
-    remove(btn, { round: card.dataset.round }, 'Lanzamiento eliminado.');
-  });
-
-  deleteAll.addEventListener('click', () => {
-    const count = Number(deleteAll.dataset.count);
-    const what = count === 1 ? 'el lanzamiento terminado' : `los ${count} lanzamientos terminados`;
-    if (!confirm(`¿Eliminar ${what} con los datos de sus participantes? No se puede deshacer. Los cupones entregados siguen sirviendo.`)) return;
-    remove(deleteAll, { all: true }, 'Historial eliminado.');
-  });
-
   load().catch((err: Error) => {
-    roundsEl.innerHTML = '<p class="empty-state">No se pudieron cargar los datos.</p>';
+    renderRounds(null);
     showError(err);
   });
 </script>
 
 <style>
-  .back {
-    display: inline-block;
-    padding: 0.4rem 0;
-    font-size: 0.9rem;
-    color: var(--muted);
-  }
-  .history {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-    margin-bottom: 0.75rem;
-  }
-  .history h2 {
-    margin: 0;
-  }
   .launch {
     display: grid;
     gap: 1rem;
@@ -284,67 +186,5 @@ import { HUNT_ICONS } from '../../../lib/utils/hunt';
   .hunt-hidden ul {
     margin: 0;
     padding-left: 1.2rem;
-  }
-  /* Los lanzamientos se crean con JS (innerHTML): necesitan :global para recibir estilos. */
-  .list :global(.round summary) {
-    display: grid;
-    grid-template-columns: 36px 1fr auto;
-    gap: 0.85rem;
-    align-items: center;
-    padding: 0.9rem 1rem;
-    list-style: none;
-    cursor: pointer;
-  }
-  .list :global(.round summary::-webkit-details-marker) {
-    display: none;
-  }
-  .list :global(.round__info) {
-    display: grid;
-  }
-  .list :global(.round__info strong) {
-    font-weight: 500;
-  }
-  .list :global(.people) {
-    margin: 0;
-    padding: 0 1rem;
-    list-style: none;
-    border-top: 1px solid var(--line);
-  }
-  .list :global(p.people) {
-    padding-block: 0.9rem;
-  }
-  .list :global(.round__foot) {
-    padding: 0.8rem 1rem;
-    border-top: 1px solid var(--line);
-    text-align: right;
-  }
-  .list :global(.person) {
-    display: grid;
-    grid-template-columns: 1fr auto auto;
-    gap: 0.6rem;
-    align-items: center;
-    padding: 0.8rem 0;
-  }
-  .list :global(.person + .person) {
-    border-top: 1px solid var(--line);
-  }
-  .list :global(.person__name) {
-    font-weight: 500;
-  }
-  .list :global(.person__delete) {
-    display: grid;
-    place-items: center;
-    width: 38px;
-    height: 38px;
-    padding: 0;
-    border: 0;
-    border-radius: 50%;
-    background: transparent;
-    color: var(--muted);
-    cursor: pointer;
-  }
-  .list :global(.person__delete:hover) {
-    background: var(--rose-50);
-    color: var(--danger);
   }
 </style>

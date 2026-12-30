@@ -47,17 +47,24 @@ export async function createCoupons(input: unknown): Promise<string[]> {
   const body = (input ?? {}) as Record<string, unknown>;
   const percent = intBetween(body.percent, 1, 90, 'El descuento debe ser un número entero entre 1 y 90.');
   const count = intBetween(body.count, 1, 100, 'Puedes generar entre 1 y 100 cupones a la vez.');
-  const note = cleanNote(body.note);
+  return createNamedCoupons(percent, Array<string>(count).fill(cleanNote(body.note)));
+}
+
+/** Un cupón por cada nota. */
+export async function createNamedCoupons(percent: number, notes: string[]): Promise<string[]> {
   const existing = await allCoupons();
   const createdAt = Date.now();
   const created: Record<string, Coupon> = {};
-  while (Object.keys(created).length < count) {
-    const code = makeCode(randomInt);
-    if (!existing[code]) created[code] = { percent, note, createdAt, state: 'available' };
+  for (const note of notes) {
+    let code = makeCode(randomInt);
+    while (existing[code] || created[code]) code = makeCode(randomInt);
+    created[code] = { percent, note, createdAt, state: 'available' };
   }
   await ref().update(created);
   return Object.keys(created);
 }
+
+export const isCouponAvailable = async (code: string): Promise<boolean> => (await ref(`${code}/state`).get()).val() === 'available';
 
 export async function updateCoupon(input: unknown): Promise<void> {
   const body = (input ?? {}) as Record<string, unknown>;
