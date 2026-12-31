@@ -4,6 +4,8 @@
 import GoalBar from './GoalBar.astro';
 import QuizInvite from './QuizInvite.astro';
 import QuizModal from './QuizModal.astro';
+import RoscaInvite from './RoscaInvite.astro';
+import RoscaModal from './RoscaModal.astro';
 import { PUBLIC_STORE_NAME } from 'astro:env/client';
 import type { StoreDrop } from '../../services/drop/drop.service';
 
@@ -56,6 +58,7 @@ const units = [
     }
 
     <GoalBar card />
+    <RoscaInvite card />
     <QuizInvite card />
 
     <ul class="soon__hints">
@@ -77,6 +80,7 @@ const units = [
   </div>
 </main>
 <QuizModal closed />
+<RoscaModal closed />
 
 <script>
   // Las fechas van en la hora de quien visita, no en la del servidor.

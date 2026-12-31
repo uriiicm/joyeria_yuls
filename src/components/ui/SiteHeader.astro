@@ -7,6 +7,8 @@ import FavoriteToast from '../catalog/FavoriteToast.astro';
 import GoalBar from '../catalog/GoalBar.astro';
 import QuizInvite from '../catalog/QuizInvite.astro';
 import QuizModal from '../catalog/QuizModal.astro';
+import RoscaInvite from '../catalog/RoscaInvite.astro';
+import RoscaModal from '../catalog/RoscaModal.astro';
 import { getStoreDrop } from '../../services/drop/drop.service';
 import { getMembershipSettings } from '../../services/membership/membership.service';
 
@@ -30,6 +32,7 @@ const onJoin = Astro.url.pathname === '/vende-con-nosotras';
     )
   }
   <GoalBar />
+  <RoscaInvite />
   <QuizInvite />
   <div class="container site-header__inner">
     <a href="/" class="brand" aria-label={`${PUBLIC_STORE_NAME}, inicio`}>
@@ -61,6 +64,7 @@ const onJoin = Astro.url.pathname === '/vende-con-nosotras';
 <FavoritesDrawer />
 <FavoriteToast />
 <QuizModal />
+<RoscaModal />
 
 <script>
   import '../../client/drop';

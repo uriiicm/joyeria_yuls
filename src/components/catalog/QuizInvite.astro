@@ -43,8 +43,9 @@ const invite = quiz && quizInvite(quiz);
     font-size: 0.9rem;
     line-height: 1.3;
   }
-  /* Con la barra de "Meta entre todas" a la vista, el juego se queda solo en su tarjeta: dos barras tapan la tienda. */
-  :global(.goal-bar:not([hidden])) ~ .quiz-bar {
+  /* Con la barra de "Meta entre todas" o de la rosca a la vista, el juego se queda solo en su tarjeta: dos barras tapan la tienda. */
+  :global(.goal-bar:not([hidden])) ~ .quiz-bar,
+  :global(.rosca-bar:not([hidden])) ~ .quiz-bar {
     display: none;
   }
   .quiz-bar p {

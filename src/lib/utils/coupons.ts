@@ -8,27 +8,31 @@ export interface Coupon {
   note: string;
   createdAt: number;
   state: 'available' | 'used' | 'cancelled';
+  /** Solo los de una dinámica con fecha límite; los demás no vencen. */
+  expiresAt?: number | null;
   /** Quién lo usó y hasta cuándo puede volver a abrir ese mismo pedido. */
   order?: { token: string; until: number } | null;
 }
 
-/** Un cupón no vence: sirve una vez, en cualquier drop abierto. */
-export function couponPhase(d: DropDates, now: number): { phase: 'waiting' | 'active'; changesAt: number | null } {
+export const isExpired = (c: Pick<Coupon, 'state' | 'expiresAt'>, now: number): boolean => c.state === 'available' && Boolean(c.expiresAt) && now >= c.expiresAt!;
+
+/** Sirve una vez, en cualquier drop abierto. Si tiene fecha límite, deja de estar activo en ella. */
+export function couponPhase(d: DropDates, now: number, expiresAt: number | null = null): { phase: 'waiting' | 'active'; changesAt: number | null } {
   const drop = dropPhase(d, now);
-  if (drop === 'open') return { phase: 'active', changesAt: d.endsAt };
+  if (drop === 'open') return { phase: 'active', changesAt: expiresAt === null ? d.endsAt : Math.min(expiresAt, d.endsAt ?? expiresAt) };
   return { phase: 'waiting', changesAt: drop === 'before' ? d.startsAt : null };
 }
 
 /** Lo marca como usado al realizar el pedido. Si ya no está disponible, no cambia. */
 export const useForOrder = (c: Coupon | null, token: string, now: number): Coupon | null =>
-  c?.state === 'available' ? { ...c, state: 'used', order: { token, until: now + ORDER_HOLD_MS } } : c;
+  c?.state === 'available' && !isExpired(c, now) ? { ...c, state: 'used', order: { token, until: now + ORDER_HOLD_MS } } : c;
 
 /** Quien lo usó puede volver a abrir WhatsApp con su descuento mientras sus piezas siguen apartadas. */
 export const canReopen = (c: Coupon, token: string, now: number): boolean =>
   c.state === 'used' && c.order?.token === token && c.order.until > now;
 
 /** Solo se elimina lo que ya no sirve. */
-export const deleteFinished = (c: Coupon | null): Coupon | null => (c?.state === 'available' ? c : null);
+export const deleteFinished = (c: Coupon | null, now = Date.now()): Coupon | null => (c?.state === 'available' && !isExpired(c, now) ? c : null);
 
 /** Descuento sobre el subtotal, redondeado a centavos. */
 export const discountOf = (subtotal: number, percent: number) => Math.round(subtotal * percent) / 100;
