@@ -1,6 +1,6 @@
 // Prueba las reglas del drop y de los cupones. Uso: npm run test:coupons
 import assert from 'node:assert/strict';
-import { canReopen, couponPhase, deleteFinished, discountOf, makeCode, normalizeCode, useForOrder } from '../src/lib/utils/coupons.ts';
+import { canReopen, couponPhase, deleteFinished, discountOf, isExpired, makeCode, normalizeCode, useForOrder } from '../src/lib/utils/coupons.ts';
 import { dropPhase } from '../src/lib/utils/drop.ts';
 import { ORDER_HOLD_MS } from '../src/lib/utils/holds.ts';
 
@@ -29,6 +29,18 @@ assert.equal(useForOrder(null, 'a', 1100), null);
 assert.equal(deleteFinished(c), c, 'uno disponible no se elimina');
 assert.equal(deleteFinished(used), null);
 assert.equal(deleteFinished(cancelled), null);
+
+// Los de una dinámica con fecha límite sí vencen, también a mitad de un drop.
+const limited = { ...c, expiresAt: 1500 };
+assert.deepEqual([1499, 1500].map((t) => isExpired(limited, t)), [false, true]);
+assert.equal(isExpired(c, 9e15), false);
+assert.equal(isExpired({ ...limited, state: 'used' }, 1600), false, 'el pedido ya hecho conserva su descuento');
+assert.deepEqual(couponPhase(drop, 1200, 1500), { phase: 'active', changesAt: 1500 });
+assert.deepEqual(couponPhase(drop, 1200, 5000), { phase: 'active', changesAt: 2000 });
+assert.equal(useForOrder(limited, 'a', 1499).state, 'used');
+assert.equal(useForOrder(limited, 'a', 1500), limited);
+assert.equal(deleteFinished(limited, 1400), limited);
+assert.equal(deleteFinished(limited, 1500), null);
 
 assert.equal(discountOf(999.99, 15), 150);
 assert.equal(discountOf(350, 10), 35);

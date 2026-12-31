@@ -2,6 +2,7 @@
 import { listGoalRounds } from '../goal/goal.service';
 import { getAdminHunt, listHuntRounds } from '../hunt/hunt.service';
 import { listQuizRounds } from '../quiz/quiz.service';
+import { listRoscaRounds } from '../rosca/rosca.service';
 
 export interface Dynamic {
   href: string;
@@ -49,4 +50,17 @@ async function quizDynamic(): Promise<Dynamic> {
   };
 }
 
-export const listDynamics = (): Promise<Dynamic[]> => Promise.all([huntDynamic(), goalDynamic(), quizDynamic()]);
+async function roscaDynamic(): Promise<Dynamic> {
+  const rounds = await listRoscaRounds();
+  const active = rounds.find((r) => r.active);
+  const people = active?.people.length ?? 0;
+  return {
+    href: '/admin/dynamics/rosca',
+    title: 'Rosca de Reyes',
+    description: 'Cada clienta parte una rebanada y le toca un descuento al azar. A pocas les sale el monito.',
+    active: Boolean(active),
+    status: !active ? launched(rounds.length) : active.startsAt > Date.now() ? 'Programada: aún no empieza' : `${people} ${people === 1 ? 'rebanada partida' : 'rebanadas partidas'}`,
+  };
+}
+
+export const listDynamics = (): Promise<Dynamic[]> => Promise.all([huntDynamic(), goalDynamic(), quizDynamic(), roscaDynamic()]);

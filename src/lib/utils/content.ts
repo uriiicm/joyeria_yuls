@@ -16,11 +16,13 @@ type StoryCopyLimits = Record<keyof StoryCopy, number>;
 
 export const GROUPS = ['Lanzamiento', 'Dinámicas', 'Invitación'] as const;
 type Group = (typeof GROUPS)[number];
-export type DynamicKey = 'hunt' | 'goal' | 'quiz';
+export type DynamicKey = 'hunt' | 'goal' | 'quiz' | 'rosca';
 
 /** Datos de una dinámica que está en curso, para que la imagen diga el premio de verdad. */
 export interface LiveDynamic {
   percent: number;
+  /** El descuento es al azar: `percent` es el más alto. */
+  upTo?: boolean;
   target?: number;
 }
 
@@ -175,6 +177,29 @@ export const THEMES: ContentTheme[] = [
     ],
   },
   {
+    id: 'rosca-de-reyes',
+    group: 'Dinámicas',
+    title: 'Rosca de Reyes',
+    description: 'Invita a partir la rosca y descubrir su descuento.',
+    dynamic: 'rosca',
+    scenes: [
+      'A Mexican rosca de reyes, ring-shaped sweet bread topped with pastel pink, cream and lavender sugar paste, on a pink porcelain plate with gold rim, seen from above',
+      'Close-up of a ring-shaped sweet bread with pastel sugar crust and candied fruit, a fine gold necklace resting beside it on satin',
+      'Feminine hands with delicate gold rings cutting a slice of a pastel rosca de reyes with an elegant knife',
+      'A slice of rosca de reyes on a small pastel plate next to a cup of hot chocolate and a tiny jewelry gift box',
+      'A pastel rosca de reyes in the center of a table with candles, blush flowers and three small gift boxes with ribbons',
+      'Three small golden crowns, pearls and a pastel sugar-topped ring bread on soft linen, warm morning light',
+    ],
+    copies: [
+      copy('Rosca de Reyes', 'Parte la rosca', 'Elige tu rebanada en la página y gana {premio}.'),
+      copy('Solo una rebanada', '¿Cuál vas a elegir?', 'Cada una esconde una sorpresa: {premio}.'),
+      copy('Día de Reyes', '¿Te saldrá el monito?', 'Parte tu rebanada en la página y llévate {premio}.'),
+      copy('Los Reyes ya llegaron', 'Tu regalo está en la rosca', 'Entra a la página, pártela y recibe {premio}.'),
+      copy('Sin poner los tamales', 'Aquí el monito sí se celebra', 'Parte la rosca y gana {premio}.'),
+      copy('Invita a tus amigas', 'Hay rosca para todas', 'Cada quien parte su rebanada y gana {premio}.'),
+    ],
+  },
+  {
     id: 'pagina',
     group: 'Invitación',
     title: 'Conoce la página',
@@ -274,7 +299,7 @@ export function pickFresh(total: number, count: number, used: number[], random: 
 
 /** Llena los textos. Con la dinámica apagada no se promete ningún porcentaje. */
 export function fillCopy(c: StoryCopy, live: LiveDynamic | null): StoryCopy {
-  const premio = live ? `${live.percent}% de descuento` : 'un cupón de descuento';
+  const premio = live ? `${live.upTo ? 'hasta ' : ''}${live.percent}% de descuento` : 'un cupón de descuento';
   const meta = live?.target ? `Si llegamos a ${live.target} registradas` : 'Si llegamos a la meta';
   return { ...c, text: c.text.replace('{premio}', premio).replace('{meta}', meta) };
 }

@@ -2,7 +2,7 @@
 import { randomInt } from 'node:crypto';
 import { adminDb } from '../firebase/firebase-admin.service';
 import { ApiError } from '../../lib/http';
-import { canReopen, couponPhase, deleteFinished, makeCode, useForOrder, normalizeCode, type Coupon } from '../../lib/utils/coupons';
+import { canReopen, couponPhase, deleteFinished, isExpired, makeCode, useForOrder, normalizeCode, type Coupon } from '../../lib/utils/coupons';
 import { getDropSettings } from '../drop/drop.service';
 
 export interface AdminCoupon {
@@ -10,6 +10,8 @@ export interface AdminCoupon {
   percent: number;
   note: string;
   createdAt: number;
+  /** null si no vence. */
+  expiresAt: number | null;
   status: Coupon['state'];
 }
 
@@ -19,8 +21,10 @@ export interface CouponCheck {
   code: string;
   percent: number;
   phase: 'waiting' | 'active';
-  /** Cuándo abre o cierra el drop, según la fase. */
+  /** Cuándo abre o cierra el drop, según la fase, o cuándo vence si es antes. */
   changesAt: number | null;
+  /** null si no vence. */
+  expiresAt: number | null;
 }
 
 const ref = (code = '') => adminDb().ref(`coupons/${code}`);
@@ -39,7 +43,7 @@ export function intBetween(v: unknown, min: number, max: number, message: string
 
 export async function listCoupons(): Promise<AdminCoupon[]> {
   return Object.entries(await allCoupons())
-    .map(([code, c]) => ({ code, percent: c.percent, note: c.note ?? '', createdAt: c.createdAt, status: c.state }))
+    .map(([code, c]) => ({ code, percent: c.percent, note: c.note ?? '', createdAt: c.createdAt, expiresAt: c.expiresAt ?? null, status: c.state }))
     .sort((a, b) => b.createdAt - a.createdAt || a.code.localeCompare(b.code));
 }
 
@@ -50,15 +54,15 @@ export async function createCoupons(input: unknown): Promise<string[]> {
   return createNamedCoupons(percent, Array<string>(count).fill(cleanNote(body.note)));
 }
 
-/** Un cupón por cada nota. */
-export async function createNamedCoupons(percent: number, notes: string[]): Promise<string[]> {
+/** Un cupón por cada nota. Sin `expiresAt` no vencen. */
+export async function createNamedCoupons(percent: number, notes: string[], expiresAt: number | null = null): Promise<string[]> {
   const existing = await allCoupons();
   const createdAt = Date.now();
   const created: Record<string, Coupon> = {};
   for (const note of notes) {
     let code = makeCode(randomInt);
     while (existing[code] || created[code]) code = makeCode(randomInt);
-    created[code] = { percent, note, createdAt, state: 'available' };
+    created[code] = { percent, note, createdAt, state: 'available', expiresAt };
   }
   await ref().update(created);
   return Object.keys(created);
@@ -90,9 +94,11 @@ export async function updateCoupon(input: unknown): Promise<void> {
 export async function deleteCoupon(input: unknown): Promise<void> {
   const code = normalizeCode((input as { code?: unknown } | null)?.code);
   if (!code) throw new ApiError(404, 'Ese cupón no existe.');
-  const { snapshot } = await ref(code).transaction(deleteFinished);
-  if (snapshot.exists()) throw new ApiError(409, 'Solo se eliminan cupones usados o cancelados.');
+  const { snapshot } = await ref(code).transaction((c: Coupon | null) => deleteFinished(c));
+  if (snapshot.exists()) throw new ApiError(409, 'Solo se eliminan cupones usados, cancelados o vencidos.');
 }
+
+const fmtDay = new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'long', timeZone: 'America/Mexico_City' });
 
 /** Borra un cupón recién creado que nadie llegó a recibir. */
 export const discardCoupon = (code: string): Promise<void> => ref(code).remove();
@@ -103,7 +109,9 @@ export async function checkCoupon(input: unknown, token: string): Promise<Coupon
   if (!code || !coupon || coupon.state === 'cancelled') throw new ApiError(404, 'Ese código no existe. Revisa que esté bien escrito.', 'coupon');
   const now = Date.now();
   if (coupon.state === 'used' && !canReopen(coupon, token, now)) throw new ApiError(409, 'Ese cupón ya se usó.', 'coupon');
-  return { now, code, percent: coupon.percent, ...couponPhase(await getDropSettings(), now) };
+  const expiresAt = coupon.expiresAt ?? null;
+  if (isExpired(coupon, now)) throw new ApiError(409, `Ese cupón venció el ${fmtDay.format(expiresAt!)}.`, 'coupon');
+  return { now, code, percent: coupon.percent, expiresAt, ...couponPhase(await getDropSettings(), now, coupon.state === 'used' ? null : expiresAt) };
 }
 
 /** Al tocar Realizar pedido: queda usado. */

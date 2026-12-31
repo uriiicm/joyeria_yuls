@@ -87,7 +87,8 @@ import { PUBLIC_STORE_NAME } from 'astro:env/client';
   let coupons: AdminCoupon[] = [];
   const chosen = new Set<string>();
 
-  const canPrint = (c: AdminCoupon) => c.status === 'available';
+  const expired = (c: AdminCoupon) => c.status === 'available' && c.expiresAt !== null && c.expiresAt <= Date.now();
+  const canPrint = (c: AdminCoupon) => c.status === 'available' && !expired(c);
   const fmt = (ts: number) => new Intl.DateTimeFormat('es-MX', { dateStyle: 'medium' }).format(ts);
 
   const row = (c: AdminCoupon) => {
@@ -96,7 +97,7 @@ import { PUBLIC_STORE_NAME } from 'astro:env/client';
         <input type="checkbox" data-choose aria-label="Elegir ${escapeHtml(c.code)} para imprimir"${canPrint(c) ? '' : ' disabled'}${chosen.has(c.code) ? ' checked' : ''} />
         <div class="coupon__info">
           <div class="coupon__code">${escapeHtml(c.code)} <b>${c.percent}%</b></div>
-          <small class="muted">Creado el ${escapeHtml(fmt(c.createdAt))}</small>
+          <small class="muted">Creado el ${escapeHtml(fmt(c.createdAt))}${c.expiresAt ? ` · ${expired(c) ? 'Venció' : 'Vence'} el ${escapeHtml(fmt(c.expiresAt))}` : ''}</small>
         </div>
         <input class="input coupon__note" data-note maxlength="60" placeholder="¿Para quién es?" aria-label="Nota de ${escapeHtml(c.code)}" value="${escapeHtml(c.note)}" />
         <select class="input coupon__state" data-state aria-label="Estado de ${escapeHtml(c.code)}">
@@ -112,7 +113,7 @@ import { PUBLIC_STORE_NAME } from 'astro:env/client';
             : ''
         }
         ${
-          c.status === 'used' || c.status === 'cancelled'
+          !canPrint(c)
             ? `<button class="coupon__icon coupon__delete" type="button" data-delete aria-label="Eliminar ${escapeHtml(c.code)}" title="Eliminar">
                 <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l.9 12.2a1.5 1.5 0 0 0 1.5 1.3h6.2a1.5 1.5 0 0 0 1.5-1.3L17.5 7M10 11v5.5M14 11v5.5" /></svg>
               </button>`

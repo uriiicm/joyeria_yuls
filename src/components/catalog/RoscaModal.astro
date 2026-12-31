@@ -1,0 +1,578 @@
+---
+// Dinámica "Rosca de Reyes": registro, corte de la rebanada, cupón e imagen para compartir.
+// Las invitaciones que lo abren están en `RoscaInvite.astro`. En el panel va con `demo`: no guarda nada ni crea cupones.
+import '../../styles/prize-modal.css';
+import Icon from '../ui/Icon.astro';
+import { PUBLIC_INSTAGRAM_USER, PUBLIC_STORE_NAME } from 'astro:env/client';
+
+interface Props {
+  /** En la página de espera no hay bolsa que abrir. */
+  closed?: boolean;
+  demo?: boolean;
+}
+const { closed = false, demo = false } = Astro.props;
+const tag = `@${PUBLIC_INSTAGRAM_USER}`;
+---
+
+<dialog class="prize rosca" data-rosca-modal data-demo={demo ? '' : undefined} data-store={PUBLIC_STORE_NAME} data-tag={tag} aria-labelledby="rosca-title">
+  <button class="prize__x" type="button" aria-label="Cerrar" data-rosca-close><Icon name="close" size={20} /></button>
+
+  <div class="prize__body rosca-top">
+    <p class="eyebrow" data-rosca-eyebrow></p>
+    <h2 id="rosca-title" tabindex="-1" data-rosca-heading></h2>
+    <p class="prize__text" role="status" data-rosca-lead></p>
+  </div>
+
+  <div class="board" data-rosca-board>
+    <img class="board__plate" alt="" width="1100" height="1100" data-src="/rosca/plato.webp" />
+    <div class="board__ring" role="group" aria-label="Rebanadas de la rosca" data-board-ring></div>
+    <strong class="board__prize" aria-hidden="true" data-board-prize></strong>
+    <img class="board__baby" alt="El monito" data-src="/rosca/monito.webp" data-board-baby />
+    <img class="board__knife" alt="" data-src="/rosca/cuchillo.webp" data-board-knife />
+  </div>
+
+  <form class="prize__body" data-rosca-form novalidate hidden>
+    <label class="field">
+      <span>Nombre</span>
+      <input class="input" name="name" autocomplete="given-name" maxlength="60" required />
+    </label>
+    <label class="field">
+      <span>Teléfono (WhatsApp)</span>
+      <input class="input" name="phone" type="tel" inputmode="tel" autocomplete="tel-national" placeholder="10 dígitos" maxlength="20" required />
+    </label>
+    <label class="prize__news">
+      <input type="checkbox" name="news" />
+      <span>Quiero recibir por WhatsApp novedades y promociones de {PUBLIC_STORE_NAME}. Puedo darme de baja cuando quiera.</span>
+    </label>
+    <p class="prize__error" role="alert" data-rosca-error></p>
+    <button class="btn btn--gold btn--block" type="submit">Quiero partir la rosca</button>
+    <p class="prize__small">Una rebanada por persona. El descuento sale al azar y todas ganan. Usamos tus datos para entregarte este premio.</p>
+  </form>
+
+  <div class="prize__body" data-rosca-cut hidden>
+    <p class="prize__error" role="alert" data-rosca-failed></p>
+  </div>
+
+  <div class="prize__body" data-rosca-won hidden>
+    <p class="prize__code"><strong data-rosca-code></strong><span data-rosca-discount></span></p>
+    <p class="prize__text" data-rosca-next></p>
+    {
+      demo ? (
+        <button class="btn btn--gold btn--block" type="button" data-rosca-again>Partir otra vez</button>
+      ) : closed ? (
+        <button class="btn btn--gold btn--block" type="button" data-rosca-close>Entendido</button>
+      ) : (
+        <button class="btn btn--gold btn--block" type="button" data-rosca-bag>Ver mi bolsa</button>
+      )
+    }
+    <section class="rosca-share">
+      <img alt="Tu rebanada, lista para tu historia" width="1080" height="1920" data-rosca-story />
+      <div>
+        <h3>Compártelo en Instagram</h3>
+        <ol>
+          <li data-rosca-how></li>
+          <li>Agrega la mención <button type="button" class="rosca-tag" data-rosca-tag title="Copiar">{tag}</button></li>
+        </ol>
+      </div>
+      <div class="rosca-share__actions">
+        <button class="btn btn--gold btn--block" type="button" data-rosca-share disabled>Compartir en mi historia</button>
+        <button class="btn btn--ghost btn--block" type="button" data-rosca-save disabled><Icon name="download" /> Guardar imagen</button>
+        <p class="prize__small" role="status" data-rosca-status></p>
+      </div>
+    </section>
+    <a class="btn btn--whatsapp btn--block" target="_blank" rel="noopener" data-rosca-friends><Icon name="whatsapp" /> Retar a una amiga</a>
+    <a class="rosca-follow" href={`https://instagram.com/${PUBLIC_INSTAGRAM_USER}`} target="_blank" rel="noopener">Seguir a {tag}</a>
+  </div>
+</dialog>
+
+<script>
+  import { applyWonCoupon, wonCouponText } from '../../client/coupon';
+  import { roscaBoard } from '../../client/rosca-board';
+  import { roscaStory } from '../../client/rosca-story';
+  import { siteUrl } from '../../client/site';
+  import { busy } from '../../client/ui';
+  import { drawPrize, roscaInvite, withSaved, type Monito, type Prize, type PublicRosca, type RoscaWon } from '../../lib/utils/rosca';
+
+  const modal = document.querySelector<HTMLDialogElement>('[data-rosca-modal]')!;
+  const invites = document.querySelectorAll<HTMLElement>('[data-rosca-invite]');
+  const $ = <T extends HTMLElement>(name: string) => modal.querySelector<T>(`[data-rosca-${name}]`)!;
+  const form = $<HTMLFormElement>('form');
+  const board = roscaBoard($('board'));
+  const demo = 'demo' in modal.dataset;
+  const STEPS = ['form', 'cut', 'won'] as const;
+  type Step = (typeof STEPS)[number];
+
+  let rosca: PublicRosca | null = null;
+  const fmtDay = (ts: number) => new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'long' }).format(ts);
+
+  // ---------- Candado del navegador ----------
+  // Ligero, a propósito: se quita borrando los datos del sitio. El servidor también revisa teléfono y navegador.
+  const KEY = 'joyeria-rosca-v1';
+  function readSaved(): unknown {
+    try {
+      return JSON.parse(localStorage.getItem(KEY) ?? 'null');
+    } catch {
+      return null; // Sin almacenamiento solo queda la revisión del servidor.
+    }
+  }
+  function save(round: string, won: RoscaWon) {
+    try {
+      localStorage.setItem(KEY, JSON.stringify({ round, ...won }));
+    } catch {
+      // Igual que arriba.
+    }
+  }
+
+  // ---------- Pantallas ----------
+  function show(step: Step, eyebrow: string, title: string, lead: string) {
+    STEPS.forEach((s) => ($(s).hidden = s !== step));
+    modal.dataset.step = step;
+    $('eyebrow').textContent = demo ? 'Prueba: no se guarda ni crea cupón' : eyebrow;
+    $('heading').textContent = title;
+    $('lead').textContent = lead;
+    modal.scrollTop = 0;
+    if (modal.open) $('heading').focus({ preventScroll: true });
+  }
+
+  function register() {
+    board.reset();
+    show('form', 'Rosca de Reyes', 'Parte la rosca', `Déjanos tus datos, elige una rebanada y gana hasta ${rosca!.upTo}%.`);
+    $('error').textContent = '';
+  }
+
+  /** Pide el premio de la rebanada elegida. */
+  type Play = (slice: number) => Promise<PublicRosca | null>;
+
+  function choose(play: Play, failed = '') {
+    show('cut', 'Rosca de Reyes', 'Elige tu rebanada', 'Solo puedes partir una. ¿Cuál se te antoja?');
+    $('failed').textContent = failed;
+    board.choose(async (slice) => {
+      $('failed').textContent = '';
+      $('lead').textContent = 'Partiendo tu rebanada…';
+      try {
+        const [next] = await Promise.all([play(slice), board.cut(slice)]);
+        if (!next?.won) throw new Error('No pudimos darte tu rebanada. Intenta de nuevo.');
+        if (!demo) save(next.id, next.won);
+        // Puede haber recuperado una anterior: se abre la que de verdad le tocó.
+        await board.reveal(next.won.slice, next.won, true);
+        update(next);
+        won(false);
+      } catch (err) {
+        choose(play, (err as Error).message);
+      }
+    });
+  }
+
+  function won(reveal = true) {
+    const { won: prize } = rosca!;
+    const { slice, code, percent, monito, validUntil } = prize!;
+    if (reveal) void board.reveal(slice, prize!, false);
+    show(
+      'won',
+      'Tu cupón está listo',
+      monito ? '¡Te salió el monito!' : `Te tocó ${percent}%`,
+      monito ? `Tú no pones los tamales: te llevas ${percent}%, el premio mayor.` : 'Este es el regalo que escondía tu rebanada.',
+    );
+    $('code').textContent = code;
+    $('discount').textContent = `${percent}% de descuento, válido hasta el ${fmtDay(validUntil)}`;
+    const text = `¡Hola! En la Rosca de Reyes de ${modal.dataset.store} ${monito ? 'me salió el monito' : `me tocó ${percent}% de descuento`}. Parte tu rebanada: ${siteUrl()}/?rosca`;
+    $<HTMLAnchorElement>('friends').href = `https://wa.me/?text=${encodeURIComponent(text)}`;
+    void prepareStory(prize!);
+    if (demo) $('next').textContent = 'Así verá su cupón la clienta.';
+    else void applyWonCoupon(code).then((applied) => ($('next').textContent = wonCouponText(applied)));
+  }
+
+  function render() {
+    if (rosca?.won) won();
+    else if (rosca) register();
+  }
+
+  // ---------- Imagen para la historia ----------
+  // Se crea antes del toque: el menú de compartir solo abre justo después de él.
+  let story: File | null = null;
+  let storyOf = '';
+  const share = $<HTMLButtonElement>('share');
+  const download = $<HTMLButtonElement>('save');
+  const status = $('status');
+  const tag = modal.dataset.tag!;
+
+  async function prepareStory(prize: RoscaWon) {
+    const key = JSON.stringify(prize);
+    if (storyOf === key) return;
+    storyOf = key;
+    story = null;
+    status.textContent = '';
+    share.disabled = download.disabled = true;
+    try {
+      const file = await roscaStory(prize);
+      // Como texto y no como `blob:`: así también se puede guardar dejándola presionada dentro de Instagram.
+      const src = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result as string);
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(file);
+      });
+      if (storyOf !== key) return;
+      $<HTMLImageElement>('story').src = src;
+      story = file;
+    } catch (err) {
+      console.error('[rosca] imagen', err);
+      storyOf = '';
+      status.textContent = 'No pudimos crear tu imagen. Cierra esta ventana y vuelve a abrirla.';
+      return;
+    }
+    // En computadora el menú de compartir no incluye Instagram.
+    const canShare = matchMedia('(pointer: coarse)').matches && Boolean(navigator.canShare?.({ files: [story] }));
+    share.hidden = !canShare;
+    download.classList.toggle('btn--gold', !canShare);
+    download.classList.toggle('btn--ghost', canShare);
+    $('how').textContent = canShare ? 'Toca "Compartir en mi historia", elige Instagram y luego Historia.' : 'Guarda la imagen y, desde tu celular, súbela a tu historia.';
+    share.disabled = download.disabled = false;
+  }
+
+  const copyTag = (): Promise<boolean> => (navigator.clipboard?.writeText(tag) ?? Promise.reject()).then(() => true, () => false);
+  $('tag').addEventListener('click', async () => {
+    status.textContent = (await copyTag()) ? `Copiamos ${tag}. Pégalo en tu historia.` : `Escribe ${tag} en tu historia.`;
+  });
+  share.addEventListener('click', () => {
+    if (!story) return;
+    // Primero se copia y enseguida se comparte, sin esperar: el menú necesita el toque.
+    const copied = copyTag();
+    busy(share, () => navigator.share({ files: [story!] })).then(
+      async () => {
+        status.textContent = (await copied) ? `Copiamos ${tag}: pégalo como mención en tu historia.` : `No olvides mencionar a ${tag} en tu historia.`;
+      },
+      (err: Error) => {
+        if (err.name !== 'AbortError' && err.message !== 'busy') status.textContent = 'No se pudo abrir el menú de compartir. Guarda la imagen y súbela a tu historia.';
+      },
+    );
+  });
+  download.addEventListener('click', () => {
+    if (!story) return;
+    const href = URL.createObjectURL(story);
+    Object.assign(document.createElement('a'), { href, download: story.name }).click();
+    setTimeout(() => URL.revokeObjectURL(href), 10_000);
+    status.textContent = 'Búscala en tus descargas. Si no aparece, deja presionada la imagen de aquí arriba para guardarla.';
+  });
+
+  // ---------- Servidor ----------
+  async function request(body?: object): Promise<PublicRosca | null> {
+    const init = body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
+    const res = await fetch('/api/rosca', init).catch(() => {
+      throw new Error('Sin conexión. Revisa tu internet e intenta de nuevo.');
+    });
+    const data = (await res.json().catch(() => ({}))) as { rosca?: PublicRosca | null; error?: string };
+    if (!res.ok) throw new Error(data.error ?? 'No pudimos darte tu rebanada. Intenta de nuevo.');
+    return data.rosca ?? null;
+  }
+
+  function update(next: PublicRosca | null) {
+    rosca = demo ? next : withSaved(next, readSaved());
+    const invite = rosca && roscaInvite(rosca);
+    invites.forEach((el) => {
+      el.hidden = !invite;
+      if (!invite) return;
+      el.querySelector('[data-rosca-title]')!.textContent = invite.title;
+      el.querySelector('[data-rosca-text]')!.textContent = invite.text;
+      el.querySelector('[data-rosca-open]')!.textContent = invite.action;
+    });
+  }
+
+  /** Las imágenes solo se descargan si abre la rosca. */
+  function open() {
+    if (modal.open) return;
+    modal.querySelectorAll<HTMLImageElement>('img[data-src]').forEach((img) => {
+      img.src = img.dataset.src!;
+      delete img.dataset.src;
+    });
+    $('board').classList.add('is-loaded');
+    modal.showModal();
+  }
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const errorEl = $('error');
+    errorEl.textContent = '';
+    const data = new FormData(form);
+    const name = String(data.get('name')).trim();
+    const phone = String(data.get('phone'));
+    const fail = (field: string, message: string) => {
+      errorEl.textContent = message;
+      (form.elements.namedItem(field) as HTMLInputElement).focus();
+    };
+    if (name.length < 2) return fail('name', 'Escribe tu nombre.');
+    if (phone.replace(/\D/g, '').length < 10) return fail('phone', 'Escribe tu teléfono a 10 dígitos.');
+
+    busy(form.querySelector<HTMLButtonElement>('[type=submit]'), async () => {
+      const person = { name, phone, news: data.has('news') };
+      // Pudo partirla en otra pestaña mientras esta seguía abierta.
+      update(rosca);
+      const already = rosca?.won ? rosca : await request(person);
+      if (!already) return choose((slice) => request({ ...person, slice }));
+      update(already);
+      render();
+    }).catch((err: Error) => err.message !== 'busy' && (errorEl.textContent = err.message));
+  });
+
+  modal.querySelectorAll('[data-rosca-close]').forEach((b) => b.addEventListener('click', () => modal.close()));
+  modal.querySelector('[data-rosca-bag]')?.addEventListener('click', () => {
+    modal.close();
+    window.dispatchEvent(new CustomEvent('cart:open'));
+  });
+
+  if (demo) {
+    // El panel la abre con los premios que tenga escritos, aunque no estén guardados.
+    let settings: { prizes: Prize[]; monito: Monito; validUntil: number };
+    const random = (max: number) => Math.floor(Math.random() * max);
+    const again = () =>
+      choose(async (slice) => ({ id: 'prueba', phase: 'won', upTo: 0, won: { slice, validUntil: settings.validUntil, code: 'YULI-PRUEBA', ...drawPrize({ ...settings, monitos: 0 }, random) } }));
+    window.addEventListener('rosca:demo', (e) => {
+      settings = (e as CustomEvent<typeof settings>).detail;
+      open();
+      again();
+    });
+    modal.querySelector('[data-rosca-again]')!.addEventListener('click', again);
+  } else {
+    const loaded = request().then(update, () => {}); // Sin conexión se queda lo que traía la página.
+    const start = async () => {
+      await loaded;
+      if (!rosca || modal.open) return;
+      open();
+      render();
+    };
+    invites.forEach((el) => el.querySelector('[data-rosca-open]')!.addEventListener('click', start));
+    // Liga para retar a las amigas: abre directo la rosca.
+    if (new URLSearchParams(location.search).has('rosca')) void start();
+  }
+</script>
+
+<style>
+  .rosca {
+    width: min(460px, calc(100% - 1.5rem));
+    background: linear-gradient(180deg, #fae6e9, #fdf8f3 220px, var(--white-warm));
+  }
+  .rosca-top {
+    gap: 0.4rem;
+    padding: 1.6rem 2.6rem 0.4rem;
+  }
+  /* Dos renglones siempre: si no, la rosca se mueve mientras la parte. */
+  .rosca[data-step='cut'] .rosca-top .prize__text {
+    min-height: 3.2em;
+  }
+  .prize__code span {
+    text-align: center;
+    text-wrap: balance;
+  }
+  .board {
+    position: relative;
+    width: min(100% - 1.5rem, 58dvh);
+    margin: 0.5rem auto 0.25rem;
+    aspect-ratio: 1;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    transition: width 0.4s var(--ease);
+  }
+  .rosca[data-step='form'] .board {
+    width: 210px;
+  }
+  .rosca[data-step='won'] .board {
+    width: min(100% - 6rem, 40dvh);
+  }
+  .board img {
+    pointer-events: none;
+  }
+  .board__plate {
+    width: 100%;
+    height: 100%;
+    filter: drop-shadow(0 14px 18px rgb(120 70 70 / 0.24));
+  }
+  /* La rosca y el plato se dibujaron a la misma escala: 3.0 y 3.8 de ancho. */
+  .board__ring {
+    position: absolute;
+    inset: 10.53%;
+  }
+  /* Las rebanadas se crean con JS: necesitan :global para recibir estilos. */
+  .board :global(.slice) {
+    --out: 0.9;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    outline: none;
+    pointer-events: none;
+    transform: translate(calc(var(--dx) * var(--out) * 1%), calc(var(--dy) * var(--out) * 1%));
+    filter: drop-shadow(0 4px 4px rgb(96 58 44 / 0.34));
+    transition:
+      transform 0.45s cubic-bezier(0.34, 1.4, 0.5, 1),
+      opacity 0.45s;
+  }
+  .board :global(.slice span) {
+    display: block;
+    width: 100%;
+    height: 100%;
+    transition: filter 0.25s;
+  }
+  .is-loaded :global(.slice span) {
+    background: url('/rosca/rosca.webp') center / 100% 100%;
+  }
+  .is-ready :global(.slice span) {
+    pointer-events: auto;
+    cursor: pointer;
+  }
+  .is-ready :global(.slice) {
+    animation: slice-hello 0.6s calc(var(--i) * 70ms + 0.2s) var(--ease);
+  }
+  .is-ready :global(.slice:focus-visible) {
+    --out: 5;
+  }
+  .is-ready :global(.slice:focus-visible span) {
+    filter: brightness(1.08) saturate(1.1);
+  }
+  @media (hover: hover) {
+    .is-ready :global(.slice:hover) {
+      --out: 4.5;
+    }
+    .is-ready :global(.slice:hover span) {
+      filter: brightness(1.06);
+    }
+  }
+  .is-open :global(.slice:not(.is-chosen)) {
+    opacity: 0.62;
+  }
+  .is-open :global(.slice.is-chosen) {
+    --out: 11;
+  }
+  .is-instant :global(.slice),
+  .is-instant .board__prize,
+  .is-instant .board__baby {
+    transition: none;
+  }
+  @keyframes slice-hello {
+    45% {
+      transform: translate(calc(var(--dx) * 4%), calc(var(--dy) * 4%));
+    }
+  }
+
+  /* El premio aparece en el hueco de la rosca. */
+  .board__prize {
+    position: absolute;
+    inset: 50% auto auto 50%;
+    font: 500 clamp(1.7rem, 9vw, 2.7rem) / 1 var(--font-display);
+    font-variant-numeric: lining-nums;
+    color: #a5596a;
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.5);
+    transition:
+      transform 0.5s 0.35s cubic-bezier(0.34, 1.6, 0.5, 1),
+      opacity 0.3s 0.35s;
+  }
+  .rosca[data-step='won'] .board__prize {
+    font-size: clamp(1.5rem, 7.5vw, 2.1rem);
+  }
+  .is-open .board__prize {
+    opacity: 1;
+    transform: translate(-50%, -50%);
+  }
+  .board__baby {
+    position: absolute;
+    top: calc(10.53% + var(--y, 50%) * 0.7894);
+    left: calc(10.53% + var(--x, 50%) * 0.7894);
+    width: 15%;
+    height: auto;
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.3) rotate(-14deg);
+    filter: drop-shadow(0 6px 7px rgb(96 58 44 / 0.42));
+    transition:
+      transform 0.7s 0.55s cubic-bezier(0.34, 1.7, 0.5, 1),
+      opacity 0.2s 0.55s;
+  }
+  .is-monito .board__baby {
+    opacity: 1;
+    transform: translate(-50%, -50%) rotate(-8deg);
+  }
+
+  /* El cuchillo se mueve desde la punta, que está arriba al centro de su imagen. */
+  .board__knife {
+    --w: 7.2%;
+    --tip: 0.58;
+    position: absolute;
+    top: 0;
+    left: calc(var(--w) * var(--tip) * -1);
+    width: var(--w);
+    max-width: none;
+    height: auto;
+    opacity: 0;
+    transform-origin: calc(var(--tip) * 100%) 0;
+    filter: drop-shadow(3px 7px 5px rgb(61 40 25 / 0.35));
+    transition: opacity 0.25s;
+  }
+  .is-held .board__knife,
+  .board__knife.is-cutting {
+    opacity: 1;
+  }
+  .is-held,
+  .is-held :global(.slice span) {
+    cursor: none;
+  }
+
+  .rosca-share {
+    display: grid;
+    grid-template-columns: 112px 1fr;
+    gap: 1rem;
+    align-items: center;
+    padding: 1rem;
+    border-radius: var(--radius);
+    background: #f7eff8;
+  }
+  .rosca-share img {
+    width: 112px;
+    height: auto;
+    aspect-ratio: 9 / 16;
+    border-radius: 8px;
+    background: var(--beige-100);
+    box-shadow: var(--shadow);
+  }
+  .rosca-share div {
+    display: grid;
+    gap: 0.5rem;
+  }
+  .rosca-share h3 {
+    font-size: 1.4rem;
+    text-align: center;
+  }
+  .rosca-share .rosca-share__actions {
+    grid-column: 1 / -1;
+  }
+  .rosca-share ol {
+    display: grid;
+    gap: 0.5rem;
+    margin: 0;
+    padding-left: 1.1rem;
+    font-size: 0.9rem;
+    line-height: 1.4;
+    color: var(--ink-soft);
+  }
+  .rosca-tag {
+    padding: 0.1rem 0.5rem;
+    border: 1px solid var(--gold-soft);
+    border-radius: 6px;
+    background: var(--white-warm);
+    color: var(--ink);
+    font: 500 0.88rem/1.5 var(--font-body);
+    cursor: copy;
+  }
+  .rosca-follow {
+    padding: 0.4rem 0;
+    text-align: center;
+    font-size: 0.86rem;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .prize__small:empty {
+    display: none;
+  }
+</style>

@@ -26,15 +26,19 @@
 
   const fmtDate = new Intl.DateTimeFormat('es-MX', { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
 
+  const fmtDay = new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'long' });
+
   function renderCoupon() {
     const c = currentCoupon();
     couponForm.hidden = c !== null;
     couponBox.hidden = c === null;
     if (c) {
-      couponBox.querySelector('[data-coupon-text]')!.textContent =
+      const limit = c.expiresAt ? ` Vence el ${fmtDay.format(c.expiresAt)}.` : '';
+      const text =
         c.phase === 'active'
           ? `✓ Cupón ${c.code}: ${c.percent}% de descuento aplicado. Se usa una sola vez, al realizar tu pedido.`
           : `✓ Tu cupón ${c.code} de ${c.percent}% es válido. ${c.changesAt ? `Se activa el ${fmtDate.format(c.changesAt)}` : 'Se activa cuando abra el próximo drop; pronto anunciaremos la fecha.'}`;
+      couponBox.querySelector('[data-coupon-text]')!.textContent = `${text}${text.endsWith('.') ? '' : '.'}${limit}`;
       couponWait.hidden = c.phase !== 'waiting' || c.changesAt === null;
       paintCoupon();
     }
