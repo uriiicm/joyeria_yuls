@@ -1,0 +1,361 @@
+---
+import AdminLayout from '../../../layouts/AdminLayout.astro';
+import RoundHistory from '../../../components/admin/RoundHistory.astro';
+import RoscaModal from '../../../components/catalog/RoscaModal.astro';
+import { MAX_PERCENT } from '../../../lib/utils/rosca';
+---
+
+<AdminLayout title="Rosca de Reyes" active="dynamics">
+  <a class="back" href="/admin/dynamics">← Dinámicas</a>
+  <h1 class="page-title">Rosca de Reyes</h1>
+  <p class="page-sub">Cada clienta deja sus datos, parte una rebanada y le toca un descuento al azar. Todas ganan, y a pocas les sale el monito.</p>
+
+  <form class="launch" data-rosca-form novalidate>
+    <section class="card block">
+      <label class="switch-row">
+        <span>
+          <strong>Encender la dinámica</strong>
+          <small class="muted">Aparece sola en la tienda, y en la página de espera del drop, en la fecha en que empieza.</small>
+        </span>
+        <input type="checkbox" class="switch" name="enabled" />
+      </label>
+      <label class="field">
+        <span>Nombre del lanzamiento (opcional)</span>
+        <input class="input" name="name" maxlength="60" placeholder="Ej. Reyes 2027" autocomplete="off" />
+      </label>
+    </section>
+
+    <section class="card block">
+      <h2>Premios</h2>
+      <p class="muted small">Elige cada descuento y a cuántas de cada 100 clientas les toca. Entre todos deben sumar 100.</p>
+      <div class="prizes">
+        <div class="prize-row prize-row--head" aria-hidden="true"><span></span><span>Descuento</span><span>De cada 100</span><span></span></div>
+        <div data-prizes></div>
+        <button class="btn btn--ghost btn--sm add" type="button" data-add>＋ Agregar premio</button>
+        <div class="prize-row prize-row--baby" data-monito>
+          <span class="prize-row__name"><img src="/rosca/monito.webp" alt="" height="34" /> Monito</span>
+          <label class="unit"><input class="input" type="number" name="monito-percent" min="1" max={MAX_PERCENT} step="1" inputmode="numeric" aria-label="Descuento del monito" /><i>%</i></label>
+          <label class="unit"><input class="input" type="number" name="monito-chance" min="0" max="99" step="1" inputmode="numeric" aria-label="Monitos de cada 100 clientas" /></label>
+          <span></span>
+        </div>
+        <label class="limit">
+          <span>Máximo de monitos en total<small class="muted">Cuando se acaban, su parte se reparte entre los demás premios.</small></span>
+          <input class="input" type="number" name="monito-max" min="1" max="500" step="1" inputmode="numeric" />
+        </label>
+      </div>
+      <p class="sum" aria-live="polite" data-sum></p>
+      <button class="btn btn--rose btn--block" type="button" data-demo-open>Probar la rosca</button>
+      <p class="muted small">La prueba usa los premios de arriba, aunque no los hayas guardado. No guarda datos ni crea cupones, y puedes repetirla.</p>
+    </section>
+
+    <section class="card block">
+      <h2>Fechas</h2>
+      <div class="dates">
+        <label class="field"><span>Empieza</span><input class="input" type="datetime-local" name="startsAt" /></label>
+        <label class="field"><span>Termina</span><input class="input" type="datetime-local" name="closesAt" /></label>
+        <label class="field"><span>Cupones válidos hasta</span><input class="input" type="datetime-local" name="validUntil" /></label>
+      </div>
+      <p class="warn" role="status" data-drop-warning hidden></p>
+      <p class="muted small">Puedes cambiar premios y fechas cuando quieras: aplican a las rebanadas nuevas, y quien ya partió la suya conserva su descuento y su vencimiento.</p>
+    </section>
+
+    <div class="save-bar">
+      <button class="btn btn--gold" type="submit" data-save-rosca>Guardar dinámica</button>
+    </div>
+  </form>
+
+  <RoundHistory />
+  <RoscaModal demo />
+</AdminLayout>
+
+<script>
+  import { PUBLIC_STORE_NAME } from 'astro:env/client';
+  import { api, requireAdminSession } from '../../../client/admin-session';
+  import { roundHistory } from '../../../client/round-history';
+  import { busy, toast } from '../../../client/ui';
+  import { averagePercent, chanceSum, DEFAULT_MONITO, DEFAULT_PRIZES, MAX_PERCENT, MAX_PRIZES, prizesProblem, type Monito, type Prize } from '../../../lib/utils/rosca';
+  import type { DropSettings } from '../../../services/drop/drop.service';
+  import type { RoscaPerson, RoscaRound } from '../../../services/rosca/rosca.service';
+
+  await requireAdminSession();
+
+  const ENDPOINT = '/api/rosca/admin';
+  const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!;
+  const form = $<HTMLFormElement>('[data-rosca-form].launch');
+  const input = (name: string) => form.elements.namedItem(name) as HTMLInputElement;
+  const showError = (err: Error) => void (err.message !== 'busy' && toast(err.message, 'error', 7000));
+  // Un campo vacío no es un 0: así se avisa que falta.
+  const num = (el: HTMLInputElement) => (el.value.trim() === '' ? NaN : Number(el.value));
+  // datetime-local usa la hora de este dispositivo, sin zona horaria.
+  const toLocalInput = (ts: number) => new Date(ts - new Date(ts).getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+  const readDate = (name: string) => (input(name).value ? new Date(input(name).value).getTime() : null);
+  const fmtDay = (ts: number) => new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'long' }).format(ts);
+
+  let active: RoscaRound | null = null;
+  let drop: DropSettings | null = null;
+
+  // ---------- Premios ----------
+  const rows = $('[data-prizes]');
+
+  function addRow(p?: Prize) {
+    const row = document.createElement('div');
+    row.className = 'prize-row';
+    row.innerHTML = `
+      <span class="prize-row__name"></span>
+      <label class="unit"><input class="input" type="number" data-percent min="1" max="${MAX_PERCENT}" step="1" inputmode="numeric" aria-label="Descuento" /><i>%</i></label>
+      <label class="unit"><input class="input" type="number" data-chance min="1" max="100" step="1" inputmode="numeric" aria-label="De cada 100 clientas" /></label>
+      <button class="prize-row__x" type="button" aria-label="Quitar premio" title="Quitar">×</button>`;
+    row.querySelector<HTMLInputElement>('[data-percent]')!.value = p ? String(p.percent) : '';
+    row.querySelector<HTMLInputElement>('[data-chance]')!.value = p ? String(p.chance) : '';
+    row.querySelector('button')!.addEventListener('click', () => {
+      row.remove();
+      paint();
+    });
+    rows.append(row);
+    return row;
+  }
+
+  const readPrizes = (): Prize[] =>
+    [...rows.children].map((r) => ({ percent: num(r.querySelector('[data-percent]')!), chance: num(r.querySelector('[data-chance]')!) }));
+  const readMonito = (): Monito => ({ percent: num(input('monito-percent')), chance: num(input('monito-chance')), max: num(input('monito-max')) });
+
+  function paint() {
+    [...rows.children].forEach((r, i) => {
+      r.querySelector('.prize-row__name')!.textContent = `Premio ${i + 1}`;
+      r.querySelector('button')!.hidden = rows.children.length === 1;
+    });
+    $('[data-add]').hidden = rows.children.length >= MAX_PRIZES;
+    const prizes = readPrizes();
+    const monito = readMonito();
+    const problem = prizesProblem(prizes, monito);
+    const sum = $('[data-sum]');
+    sum.classList.toggle('is-wrong', Boolean(problem));
+    sum.textContent = problem ?? `✓ Suman ${chanceSum(prizes, monito)}. En promedio regalas ${averagePercent(prizes, monito)}% por clienta.`;
+    paintDropWarning();
+  }
+
+  /** Los cupones solo descuentan con un drop abierto: sin uno en esas fechas, nadie podría usarlos. */
+  function paintDropWarning() {
+    const [startsAt, validUntil] = [readDate('startsAt'), readDate('validUntil')];
+    const warning = $('[data-drop-warning]');
+    warning.hidden = true;
+    if (!drop || startsAt === null || validUntil === null || validUntil <= startsAt) return;
+    const opens = Math.max(startsAt, Date.now(), drop.startsAt ?? 0);
+    if (drop.enabled && drop.endsAt !== null && opens < Math.min(drop.endsAt, validUntil)) return;
+    warning.innerHTML = 'Los cupones solo descuentan con un drop abierto, y no hay ninguno <span></span>. <a href="/admin/settings">Prográmalo en Ajustes</a> o nadie podrá usarlos.';
+    warning.querySelector('span')!.textContent = `del ${fmtDay(startsAt)} al ${fmtDay(validUntil)}`;
+    warning.hidden = false;
+  }
+
+  form.addEventListener('input', paint);
+  $('[data-add]').addEventListener('click', () => {
+    addRow().querySelector('input')!.focus();
+    paint();
+  });
+
+  $('[data-demo-open]').addEventListener('click', () => {
+    const [prizes, monito] = [readPrizes(), readMonito()];
+    const problem = prizesProblem(prizes, monito);
+    if (problem) return toast(problem, 'error', 6000);
+    window.dispatchEvent(new CustomEvent('rosca:demo', { detail: { prizes, monito, validUntil: readDate('validUntil') ?? Date.now() } }));
+  });
+
+  // ---------- Encendido ----------
+  /** Del 2 al 6 de enero, con cupones hasta el 10: los de este año o, si ya pasó, los del siguiente. */
+  function reyes() {
+    const now = new Date();
+    const year = now.getFullYear() + (now.getMonth() === 0 && now.getDate() <= 6 ? 0 : 1);
+    return { startsAt: new Date(year, 0, 2).getTime(), closesAt: new Date(year, 0, 6, 23, 59).getTime(), validUntil: new Date(year, 0, 10, 23, 59).getTime() };
+  }
+
+  /** Apagada, propone los premios del último lanzamiento y las fechas de Reyes. */
+  function renderForm(rounds: RoscaRound[]) {
+    active = rounds.find((r) => r.active) ?? null;
+    const last = active ?? rounds[0];
+    input('enabled').checked = Boolean(active);
+    input('name').value = active?.name ?? '';
+    const dates = active ?? reyes();
+    for (const key of ['startsAt', 'closesAt', 'validUntil'] as const) input(key).value = toLocalInput(dates[key]);
+    const monito = last?.monito ?? DEFAULT_MONITO;
+    for (const key of ['percent', 'chance', 'max'] as const) input(`monito-${key}`).value = String(monito[key]);
+    rows.replaceChildren();
+    (last?.prizes ?? DEFAULT_PRIZES).forEach(addRow);
+    paint();
+  }
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const enabled = input('enabled').checked;
+    if (!enabled && !active) return toast('La dinámica está apagada. Enciéndela para lanzarla.');
+    if (!enabled && !confirm('¿Apagar la rosca? Nadie más podrá partirla. Los cupones entregados siguen sirviendo hasta su fecha.')) return;
+    const [prizes, monito] = [readPrizes(), readMonito()];
+    const problem = enabled && prizesProblem(prizes, monito);
+    if (problem) return toast(problem, 'error', 6000);
+    const body = {
+      round: active?.id ?? null,
+      enabled,
+      name: input('name').value,
+      prizes,
+      monito,
+      startsAt: readDate('startsAt'),
+      closesAt: readDate('closesAt'),
+      validUntil: readDate('validUntil'),
+    };
+    busy($<HTMLButtonElement>('[data-save-rosca]'), async () => {
+      const before = active;
+      const { rounds } = await api<{ rounds: RoscaRound[] }>(ENDPOINT, { method: 'PUT', body: JSON.stringify(body) });
+      renderForm(rounds);
+      renderRounds(rounds);
+      const waiting = active && active.startsAt > Date.now();
+      toast(!active ? 'Dinámica apagada.' : waiting ? `Programada: aparece sola el ${fmtDay(active.startsAt)}.` : before ? 'Cambios guardados.' : 'Dinámica activa: la rosca ya se ve en la tienda.', 'success');
+    }).catch(showError);
+  });
+
+  // ---------- Historial ----------
+  const renderRounds = roundHistory<RoscaPerson, RoscaRound>({
+    endpoint: ENDPOINT,
+    title: (r) => r.name || 'Rosca de Reyes',
+    icon: () => '<img src="/rosca/rosca.webp" alt="" width="40" height="40" />',
+    prize: (r) => [...r.prizes.map((p) => p.percent), ...(r.monito.chance ? [r.monito.percent] : [])].map((p) => `${p}%`).join(', '),
+    result: (r) => {
+      const n = r.people.length;
+      const baby = r.monito.chance || r.monitos ? ` · ${r.monitos} de ${r.monito.max} monitos` : '';
+      return `${n === 1 ? '1 rebanada partida' : `${n} rebanadas partidas`}${baby}`;
+    },
+    extra: (p) => (p.monito ? '<div class="small">Le salió el monito</div>' : ''),
+    message: (p) =>
+      `Hola ${p.name}, te escribimos de ${PUBLIC_STORE_NAME}. ${p.monito ? '¡Te salió el monito! ' : ''}Tu cupón de ${p.percent}% de descuento de la Rosca de Reyes es ${p.code} (un solo uso, válido hasta el ${fmtDay(p.validUntil)}).`,
+    empty: 'Nadie ha partido la rosca en este lanzamiento.',
+  });
+
+  api<{ rounds: RoscaRound[]; drop: DropSettings }>(ENDPOINT)
+    .then((data) => {
+      drop = data.drop;
+      renderForm(data.rounds);
+      renderRounds(data.rounds);
+    })
+    .catch((err: Error) => {
+      renderRounds(null);
+      showError(err);
+    });
+</script>
+
+<style>
+  .launch {
+    display: grid;
+    gap: 1rem;
+  }
+  .prizes {
+    display: grid;
+    gap: 0.6rem;
+  }
+  [data-prizes] {
+    display: grid;
+    gap: 0.6rem;
+  }
+  /* Las filas se crean con JS (innerHTML): necesitan :global para recibir estilos. */
+  .prizes :global(.prize-row) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 6.5rem) minmax(0, 6.5rem) 32px;
+    align-items: center;
+    gap: 0.6rem;
+  }
+  .prizes :global(.prize-row--head) {
+    font-size: 0.8rem;
+    color: var(--ink-soft);
+  }
+  .prizes :global(.prize-row__name) {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .prizes :global(.prize-row__name img) {
+    width: auto;
+    height: 34px;
+  }
+  .prizes :global(.unit) {
+    position: relative;
+  }
+  .prizes :global(.unit .input) {
+    padding-right: 1.6rem;
+  }
+  .prizes :global(.unit i) {
+    position: absolute;
+    top: 50%;
+    right: 0.75rem;
+    font-style: normal;
+    color: var(--ink-soft);
+    transform: translateY(-50%);
+    pointer-events: none;
+  }
+  .prizes :global(.prize-row__x) {
+    width: 32px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--muted);
+    font-size: 1.4rem;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .prizes :global(.prize-row__x:hover) {
+    color: var(--danger);
+  }
+  .add {
+    justify-self: start;
+  }
+  .prize-row--baby {
+    padding-top: 0.8rem;
+    border-top: 1px solid var(--line);
+  }
+  .limit {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 6.5rem 32px;
+    align-items: center;
+    gap: 0.6rem;
+  }
+  .limit small {
+    display: block;
+    line-height: 1.35;
+  }
+  .sum,
+  .warn {
+    padding: 0.6rem 0.8rem;
+    border-radius: var(--radius-sm);
+    background: #eef5ef;
+    color: #3f6a50;
+    font-size: 0.92rem;
+  }
+  .sum.is-wrong {
+    background: var(--rose-50);
+    color: #974b43;
+  }
+  .warn {
+    background: #fbf0d9;
+    color: #6f5220;
+  }
+  .warn :global(a) {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  @media (max-width: 480px) {
+    .prizes :global(.prize-row) {
+      grid-template-columns: minmax(0, 1fr) 5.4rem 5.4rem 28px;
+      gap: 0.45rem;
+    }
+    .limit {
+      grid-template-columns: minmax(0, 1fr) 5.4rem 28px;
+      gap: 0.45rem;
+    }
+  }
+  .dates {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 0.75rem;
+  }
+  .dates .field,
+  .dates .input {
+    min-width: 0;
+  }
+</style>

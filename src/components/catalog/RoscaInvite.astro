@@ -1,0 +1,112 @@
+---
+// Invitación a partir la Rosca de Reyes: barra en el encabezado o tarjeta en la portada y en la página de espera.
+// Al cargar, `RoscaModal.astro` la pone al día: la página puede ser una copia guardada o la clienta ya haber jugado.
+import { roscaInvite } from '../../lib/utils/rosca';
+import { findRosca } from '../../services/rosca/rosca.service';
+
+interface Props {
+  card?: boolean;
+}
+const { card = false } = Astro.props;
+
+const rosca = Astro.isPrerendered
+  ? null
+  : await findRosca(null).catch((err) => {
+      console.error('[rosca]', err);
+      return null;
+    });
+const invite = rosca && roscaInvite(rosca);
+---
+
+<div class={card ? 'rosca-card' : 'rosca-bar'} data-rosca-invite hidden={!rosca}>
+  {card && <img src="/rosca/rosca.webp" alt="" width="1200" height="1200" loading="lazy" decoding="async" />}
+  <p><strong data-rosca-title>{invite?.title}</strong> <span data-rosca-text>{invite?.text}</span></p>
+  <button type="button" aria-haspopup="dialog" data-rosca-open>{invite?.action}</button>
+</div>
+
+<style>
+  .rosca-bar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem 1rem;
+    padding: 0.35rem var(--gutter);
+    background: linear-gradient(90deg, #f8dfe3, #f1e6f7);
+    color: var(--ink);
+    font-size: 0.9rem;
+    line-height: 1.3;
+  }
+  /* Con la barra de "Meta entre todas" a la vista, la rosca se queda solo en su tarjeta: dos barras tapan la tienda. */
+  :global(.goal-bar:not([hidden])) ~ .rosca-bar {
+    display: none;
+  }
+  p {
+    text-wrap: balance;
+  }
+  strong {
+    font-weight: 500;
+  }
+  button {
+    flex-shrink: 0;
+    min-height: 36px;
+    padding: 0.3rem 0.95rem;
+    border: 0;
+    border-radius: 999px;
+    background: var(--ink);
+    color: var(--white-warm);
+    font: 500 0.82rem/1 var(--font-body);
+    letter-spacing: 0.03em;
+    cursor: pointer;
+  }
+  .rosca-card {
+    display: grid;
+    justify-items: center;
+    gap: 0.9rem;
+    padding: 1.3rem 1.3rem 1.5rem;
+    border-radius: var(--radius);
+    background: linear-gradient(150deg, #f8dfe3, #fbf5ea 55%, #efe6f6);
+    color: var(--ink);
+    text-align: center;
+  }
+  .rosca-card img {
+    width: 168px;
+    height: auto;
+    filter: drop-shadow(0 10px 12px rgb(110 70 50 / 0.28));
+  }
+  .rosca-card p {
+    display: grid;
+    gap: 0.2rem;
+    font-size: 1.02rem;
+    color: var(--ink-soft);
+  }
+  .rosca-card strong {
+    font: 500 clamp(1.9rem, 7vw, 2.3rem) / 1.1 var(--font-display);
+    color: var(--ink);
+  }
+  .rosca-card button {
+    min-width: 180px;
+    min-height: 46px;
+    font-size: 0.95rem;
+  }
+  :global(.catalog) > .rosca-card {
+    margin-bottom: 1.75rem;
+  }
+  :global(.soon) .rosca-card {
+    width: min(100%, 440px);
+  }
+  @media (min-width: 760px) {
+    :global(.catalog) > .rosca-card {
+      grid-template-columns: auto 1fr auto;
+      gap: 2rem;
+      padding: 1.1rem 2rem;
+      text-align: left;
+      align-items: center;
+    }
+    :global(.catalog) > .rosca-card img {
+      width: 132px;
+    }
+    :global(.catalog) > .rosca-card p {
+      justify-self: start;
+    }
+  }
+</style>

@@ -17,10 +17,12 @@ import {
   type LiveDynamic,
   type PublicBatch,
 } from '../../lib/utils/content';
+import { monitoLeft } from '../../lib/utils/rosca';
 import { buildStoryBody, downloadResult, estimateCost, getGenerationStatus, STORY_MODEL, submitGeneration } from '../ai/higgsfield.service';
 import { listGoalRounds } from '../goal/goal.service';
 import { getAdminHunt } from '../hunt/hunt.service';
 import { listQuizRounds } from '../quiz/quiz.service';
+import { listRoscaRounds } from '../rosca/rosca.service';
 import { optimizeForStory } from '../storage/image-optimizer.service';
 import { deletePrefix, putObject, sniffImageType } from '../storage/r2.service';
 
@@ -56,6 +58,10 @@ const LIVE: Record<DynamicKey, () => Promise<LiveDynamic | null>> = {
   quiz: async () => {
     const r = (await listQuizRounds()).find((x) => x.active);
     return r ? { percent: r.percent } : null;
+  },
+  rosca: async () => {
+    const r = (await listRoscaRounds()).find((x) => x.active);
+    return r ? { percent: Math.max(...r.prizes.map((p) => p.percent), monitoLeft(r) ? r.monito.percent : 0), upTo: true } : null;
   },
 };
 

@@ -4,7 +4,7 @@ import { buildStoryPrompt, COPY_LIMITS, fillCopy, GROUPS, LAYOUTS, pickFresh, pu
 
 assert.equal(new Set(THEMES.map((t) => t.id)).size, THEMES.length);
 assert.deepEqual([...new Set(THEMES.map((t) => t.group))], [...GROUPS]);
-assert.deepEqual(THEMES.filter((t) => t.dynamic).map((t) => t.dynamic), ['hunt', 'goal', 'quiz'], 'una temática por dinámica');
+assert.deepEqual(THEMES.filter((t) => t.dynamic).map((t) => t.dynamic), ['hunt', 'goal', 'quiz', 'rosca'], 'una temática por dinámica');
 
 for (const t of THEMES) {
   // El doble de las que se usan: así la siguiente vez no se repite ninguna.

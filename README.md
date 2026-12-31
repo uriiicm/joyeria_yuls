@@ -81,9 +81,11 @@ catalog/{id}         Proyección pública (solo productos publicados con precio)
 counters/productCode Contador del código. Solo el servidor.
 
 settings/drop        { enabled, name, startsAt, endsAt }  Drop de temporada. Solo el servidor.
-coupons/{código}     { percent, note, createdAt, state, order: { token, until } }  Cupón impreso. Solo el servidor.
+coupons/{código}     { percent, note, createdAt, expiresAt, state, order: { token, until } }  Cupón impreso. Solo el servidor.
 hunt                 { round, enabled, icon, percent, total, spots, claims }  Íconos escondidos, dinámica vigente. Solo el servidor.
 huntRounds/{id}      { name, icon, percent, total, startedAt, endedAt, people/{tel} }  Historial de lanzamientos. Solo el servidor.
+rosca/round          Lanzamiento más reciente de la Rosca de Reyes. Solo el servidor.
+roscaRounds/{id}     { name, prizes[], monito: { percent, chance, max }, monitos, startsAt, closesAt, validUntil, endedAt, people/{tel} }  Sus lanzamientos. Solo el servidor.
 goal/round           Lanzamiento más reciente de "Meta entre todas". Solo el servidor.
 goalRounds/{id}      { name, target, percent, consolation, closesAt, keepOpen, startedAt, reachedAt, endedAt, people/{tel} }  Sus lanzamientos. Solo el servidor.
 quiz                 { round, content, styles/{id} }  "¿Qué joya eres?": lanzamiento más reciente, textos y estilos de cada joya. Solo el servidor.
@@ -281,7 +283,7 @@ En **Admin → Ajustes** se definen el nombre y las fechas de apertura y cierre 
 ## 7.3 Cupones impresos
 
 - En **Admin → Cupones**, **＋** genera uno o varios códigos únicos con su porcentaje. Se eligen y se imprimen (o se guardan como PDF) en hojas carta de 8, con un QR que abre la tienda con el código puesto y, para quien no sepa escanearlo, la dirección de la tienda escrita. El QR y la dirección usan `PUBLIC_SITE_URL` o, si falta, el dominio desde el que se imprime.
-- Cada cupón sirve **una vez**, en **cualquier drop abierto**, y no vence.
+- Cada cupón sirve **una vez**, en **cualquier drop abierto**. No vence, salvo los de la Rosca de Reyes, que tienen fecha límite.
 - El descuento aplica a toda la bolsa y el envío gratis se calcula sobre el total rebajado. Al tocar *Realizar pedido* el cupón pasa solo a **Usado**; esa clienta puede volver a abrir su pedido con descuento durante 30 minutos. Si la venta no se concreta, la administradora lo regresa a **Disponible**. Los usados y cancelados se pueden eliminar.
 - En cada cupón disponible, el botón de compartir crea un PDF solo de ese cupón, con el nombre de la nota ("Un regalo para…"), y al tocarlo abre la tienda con el código puesto. En celular abre el menú de compartir para elegir WhatsApp; en computadora descarga el PDF y abre WhatsApp para adjuntarlo. El diseño está en `src/client/coupon-pdf.ts`.
 - Las reglas están en `src/lib/utils/coupons.ts` y se prueban con `npm run test:coupons`.
@@ -319,7 +321,17 @@ En **Admin → Ajustes** se definen el nombre y las fechas de apertura y cierre 
 - Desde la misma página se cambian las preguntas y los resultados, se ven las imágenes y se marca el estilo de cada joya (máximo dos). Mientras no se marque, se usa una propuesta según su nombre y descripción.
 - Las reglas están en `src/lib/utils/quiz.ts` y se prueban con `npm run test:quiz`.
 
-## 7.8 Contenido para historias
+## 7.8 Dinámicas: Rosca de Reyes
+
+- En **Admin → Dinámicas → Rosca de Reyes** se eligen los premios (de 1 a 6 descuentos y a cuántas de cada 100 clientas les toca cada uno), el **monito** (premio mayor, con un máximo) y las fechas: cuándo empieza, cuándo termina y hasta cuándo sirven los cupones. Las cantidades deben sumar 100; el panel dice cuánto se regala en promedio. Encendida antes de su fecha, queda programada y aparece sola.
+- **Probar la rosca** la abre con los premios escritos en ese momento, sin guardar datos ni crear cupones.
+- La clienta deja su nombre y WhatsApp, elige una de ocho rebanadas y recibe su cupón. **El premio lo saca el servidor al azar**, no depende de la rebanada; las demás no se muestran. Al acabarse los monitos, su parte se reparte entre los otros premios. La liga `/?rosca` la abre directo.
+- Una rebanada por teléfono y por navegador en cada lanzamiento. El navegador se revisa dos veces: con la cookie de la tienda y con un candado ligero en `localStorage` (`joyeria-rosca-v1`), que se quita borrando los datos del sitio.
+- Sus cupones **sí vencen** (`expiresAt`), a diferencia de los demás. Como todos, solo descuentan con un drop abierto: el panel avisa si no hay ninguno en esas fechas.
+- La rosca, el plato, el cuchillo y el monito son imágenes en `public/rosca/`; el corte está en `src/client/rosca-board.ts` y la imagen para historias en `src/client/rosca-story.ts`. En celular se comparte a Instagram desde el menú del teléfono y se copia la etiqueta de `PUBLIC_INSTAGRAM_USER`; en computadora se guarda la imagen.
+- Las reglas están en `src/lib/utils/rosca.ts` y se prueban con `npm run test:rosca`.
+
+## 7.9 Contenido para historias
 
 - En **Admin → Contenido** se elige una temática (lanzamiento, una de las dinámicas o invitación a la página) y se generan **3 imágenes** verticales de 1080 × 1920, cada una con foto, texto y diseño distintos. La siguiente vez que se pide la misma temática no se repiten ni las escenas ni los textos.
 - **La IA solo crea la foto de fondo.** El logo, los textos y la dirección de la tienda los pone el navegador (`src/client/content-story.ts`): así siempre salen bien escritos y con los colores y letras de la tienda. Las joyas de esas fotos son ilustrativas, no son piezas del catálogo.
@@ -330,7 +342,7 @@ En **Admin → Ajustes** se definen el nombre y las fechas de apertura y cierre 
 
 ## 8. Endpoints
 
-Los endpoints `/api/*` requieren `Authorization: Bearer <Firebase ID token>` de la administradora, salvo `/api/favorites`, `/api/holds`, `/api/coupons/check`, `/api/hunt`, `/api/goal`, `/api/quiz` y `/api/membership/apply`, que son públicos. Las respuestas de error tienen la forma `{ error, code }`.
+Los endpoints `/api/*` requieren `Authorization: Bearer <Firebase ID token>` de la administradora, salvo `/api/favorites`, `/api/holds`, `/api/coupons/check`, `/api/hunt`, `/api/goal`, `/api/quiz`, `/api/rosca` y `/api/membership/apply`, que son públicos. Las respuestas de error tienen la forma `{ error, code }`.
 
 | Método | Ruta | Cuerpo | Respuesta |
 |---|---|---|---|
@@ -345,12 +357,14 @@ Los endpoints `/api/*` requieren `Authorization: Bearer <Firebase ID token>` de 
 | POST | `/api/holds` | `{ id }` | `{ now, hold }` o `409` (público) |
 | PUT · DELETE | `/api/holds` | `{ ids[] }` | `{ ok: true }` (público) |
 | GET · POST · PATCH · DELETE | `/api/coupons/admin` | POST: `{ percent, count, note? }` · PATCH: `{ code, state?, note? }` · DELETE: `{ code }` | `{ coupons }` · `201 { codes }` · `{ ok }` |
-| POST · PUT | `/api/coupons/check` | `{ code }` | `{ now, code, percent, phase, changesAt }`, `404` o `409` (público) |
+| POST · PUT | `/api/coupons/check` | `{ code }` | `{ now, code, percent, phase, changesAt, expiresAt }`, `404` o `409` (público) |
 | GET · POST | `/api/hunt` | GET: `?product=` · POST: `{ product, name, phone, news }` | `{ hunt }` · `201 { code, percent }` o `409` (público) |
 | GET · POST | `/api/goal` | POST: `{ name, phone, news }` | `{ goal }` · `201 { goal }` o `409` (público) |
 | GET · PUT · DELETE | `/api/goal/admin` | PUT: `{ round, enabled, name, target, percent, consolation, closesAt, keepOpen }` · DELETE: `{ round, phone }`, `{ round }` o `{ all: true }` | `{ rounds }` · `{ rounds }` · `{ ok }` |
 | GET · POST | `/api/quiz` | GET: `?picks=perla` (opcional) · POST: `{ answers, name, phone, instagram, news }` | `{ quiz }` o `{ picks }` · `201 { quiz }` o `409` (público) |
 | GET · PUT · PATCH · DELETE | `/api/quiz/admin` | PUT: `{ round, enabled, name, percent, bonus }` · PATCH: `{ content }`, `{ product, styles }` o `{ round, phone, shared }` · DELETE: `{ round, phone }`, `{ round }` o `{ all: true }` | `{ rounds, content, items }` · `{ rounds }` · `{ ok }` · `{ ok }` |
+| GET · POST | `/api/rosca` | POST: `{ name, phone, news }` para revisar si puede jugar, y con `slice` (0 a 7) para partirla | `{ rosca }` · `201 { rosca }` o `409` (público) |
+| GET · PUT · DELETE | `/api/rosca/admin` | PUT: `{ round, enabled, name, prizes, monito, startsAt, closesAt, validUntil }` · DELETE: `{ round, phone }`, `{ round }` o `{ all: true }` | `{ rounds, drop }` · `{ rounds }` · `{ ok }` |
 | GET · POST · PATCH · DELETE | `/api/content` | GET: `?themes=1` o `?estimate=1` (opcionales) · POST: `{ theme }` · PATCH: `{ batch, image }` · DELETE: `{ batch }` | `{ batches, themes? }` o `{ usd }` · `201 { batch }` · `{ batches }` · `{ ok }` |
 | GET | `/api/dynamics` | — | `{ dynamics }` |
 | GET · PUT · DELETE | `/api/hunt/admin` | PUT: `{ enabled, name, icon, total, percent }` · DELETE: `{ round, phone }`, `{ round }` o `{ all: true }` | `{ hunt, rounds }` · `{ hunt }` · `{ ok }` |
