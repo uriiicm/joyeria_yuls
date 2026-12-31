@@ -11,9 +11,10 @@ interface Props {
   demo?: boolean;
 }
 const { closed = false, demo = false } = Astro.props;
+const tag = `@${PUBLIC_INSTAGRAM_USER}`;
 ---
 
-<dialog class="prize rosca" data-rosca-modal data-demo={demo ? '' : undefined} data-store={PUBLIC_STORE_NAME} aria-labelledby="rosca-title">
+<dialog class="prize rosca" data-rosca-modal data-demo={demo ? '' : undefined} data-store={PUBLIC_STORE_NAME} data-tag={tag} aria-labelledby="rosca-title">
   <button class="prize__x" type="button" aria-label="Cerrar" data-rosca-close><Icon name="close" size={20} /></button>
 
   <div class="prize__body rosca-top">
@@ -67,14 +68,20 @@ const { closed = false, demo = false } = Astro.props;
     <section class="rosca-share">
       <img alt="Tu rebanada, lista para tu historia" width="1080" height="1920" data-rosca-story />
       <div>
-        <h3>Reta a una amiga</h3>
-        <button class="btn btn--ghost btn--sm btn--block" type="button" data-rosca-share disabled>Compartir mi rebanada</button>
-        <button class="btn btn--ghost btn--sm btn--block" type="button" data-rosca-save disabled><Icon name="download" /> Guardar imagen</button>
-        <a class="btn btn--whatsapp btn--sm btn--block" target="_blank" rel="noopener" data-rosca-friends><Icon name="whatsapp" /> WhatsApp</a>
-        <a class="rosca-follow" href={`https://instagram.com/${PUBLIC_INSTAGRAM_USER}`} target="_blank" rel="noopener">Seguir a @{PUBLIC_INSTAGRAM_USER}</a>
+        <h3>Compártelo en Instagram</h3>
+        <ol>
+          <li data-rosca-how></li>
+          <li>Agrega la mención <button type="button" class="rosca-tag" data-rosca-tag title="Copiar">{tag}</button></li>
+        </ol>
+      </div>
+      <div class="rosca-share__actions">
+        <button class="btn btn--gold btn--block" type="button" data-rosca-share disabled>Compartir en mi historia</button>
+        <button class="btn btn--ghost btn--block" type="button" data-rosca-save disabled><Icon name="download" /> Guardar imagen</button>
+        <p class="prize__small" role="status" data-rosca-status></p>
       </div>
     </section>
-    <p class="prize__small" role="status" data-rosca-status></p>
+    <a class="btn btn--whatsapp btn--block" target="_blank" rel="noopener" data-rosca-friends><Icon name="whatsapp" /> Retar a una amiga</a>
+    <a class="rosca-follow" href={`https://instagram.com/${PUBLIC_INSTAGRAM_USER}`} target="_blank" rel="noopener">Seguir a {tag}</a>
   </div>
 </dialog>
 
@@ -187,6 +194,7 @@ const { closed = false, demo = false } = Astro.props;
   const share = $<HTMLButtonElement>('share');
   const download = $<HTMLButtonElement>('save');
   const status = $('status');
+  const tag = modal.dataset.tag!;
 
   async function prepareStory(prize: RoscaWon) {
     const key = JSON.stringify(prize);
@@ -214,15 +222,30 @@ const { closed = false, demo = false } = Astro.props;
       return;
     }
     // En computadora el menú de compartir no incluye Instagram.
-    share.hidden = !(matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [story] }));
+    const canShare = matchMedia('(pointer: coarse)').matches && Boolean(navigator.canShare?.({ files: [story] }));
+    share.hidden = !canShare;
+    download.classList.toggle('btn--gold', !canShare);
+    download.classList.toggle('btn--ghost', canShare);
+    $('how').textContent = canShare ? 'Toca "Compartir en mi historia", elige Instagram y luego Historia.' : 'Guarda la imagen y, desde tu celular, súbela a tu historia.';
     share.disabled = download.disabled = false;
   }
 
+  const copyTag = (): Promise<boolean> => (navigator.clipboard?.writeText(tag) ?? Promise.reject()).then(() => true, () => false);
+  $('tag').addEventListener('click', async () => {
+    status.textContent = (await copyTag()) ? `Copiamos ${tag}. Pégalo en tu historia.` : `Escribe ${tag} en tu historia.`;
+  });
   share.addEventListener('click', () => {
     if (!story) return;
-    busy(share, () => navigator.share({ files: [story!] })).catch((err: Error) => {
-      if (err.name !== 'AbortError' && err.message !== 'busy') status.textContent = 'No se pudo abrir el menú de compartir. Guarda la imagen y súbela a tu historia.';
-    });
+    // Primero se copia y enseguida se comparte, sin esperar: el menú necesita el toque.
+    const copied = copyTag();
+    busy(share, () => navigator.share({ files: [story!] })).then(
+      async () => {
+        status.textContent = (await copied) ? `Copiamos ${tag}: pégalo como mención en tu historia.` : `No olvides mencionar a ${tag} en tu historia.`;
+      },
+      (err: Error) => {
+        if (err.name !== 'AbortError' && err.message !== 'busy') status.textContent = 'No se pudo abrir el menú de compartir. Guarda la imagen y súbela a tu historia.';
+      },
+    );
   });
   download.addEventListener('click', () => {
     if (!story) return;
@@ -521,10 +544,26 @@ const { closed = false, demo = false } = Astro.props;
     font-size: 1.4rem;
     text-align: center;
   }
-  .rosca-share .btn {
-    padding-inline: 0.4rem;
-    letter-spacing: 0.01em;
-    white-space: nowrap;
+  .rosca-share .rosca-share__actions {
+    grid-column: 1 / -1;
+  }
+  .rosca-share ol {
+    display: grid;
+    gap: 0.5rem;
+    margin: 0;
+    padding-left: 1.1rem;
+    font-size: 0.9rem;
+    line-height: 1.4;
+    color: var(--ink-soft);
+  }
+  .rosca-tag {
+    padding: 0.1rem 0.5rem;
+    border: 1px solid var(--gold-soft);
+    border-radius: 6px;
+    background: var(--white-warm);
+    color: var(--ink);
+    font: 500 0.88rem/1.5 var(--font-body);
+    cursor: copy;
   }
   .rosca-follow {
     padding: 0.4rem 0;

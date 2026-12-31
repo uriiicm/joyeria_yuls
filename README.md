@@ -328,7 +328,7 @@ En **Admin → Ajustes** se definen el nombre y las fechas de apertura y cierre 
 - La clienta deja su nombre y WhatsApp, elige una de ocho rebanadas y recibe su cupón. **El premio lo saca el servidor al azar**, no depende de la rebanada; las demás no se muestran. Al acabarse los monitos, su parte se reparte entre los otros premios. La liga `/?rosca` la abre directo.
 - Una rebanada por teléfono y por navegador en cada lanzamiento. El navegador se revisa dos veces: con la cookie de la tienda y con un candado ligero en `localStorage` (`joyeria-rosca-v1`), que se quita borrando los datos del sitio.
 - Sus cupones **sí vencen** (`expiresAt`), a diferencia de los demás. Como todos, solo descuentan con un drop abierto: el panel avisa si no hay ninguno en esas fechas.
-- La rosca, el plato, el cuchillo y el monito son imágenes en `public/rosca/`; el corte está en `src/client/rosca-board.ts` y la imagen para historias en `src/client/rosca-story.ts`.
+- La rosca, el plato, el cuchillo y el monito son imágenes en `public/rosca/`; el corte está en `src/client/rosca-board.ts` y la imagen para historias en `src/client/rosca-story.ts`. En celular se comparte a Instagram desde el menú del teléfono y se copia la etiqueta de `PUBLIC_INSTAGRAM_USER`; en computadora se guarda la imagen.
 - Las reglas están en `src/lib/utils/rosca.ts` y se prueban con `npm run test:rosca`.
 
 ## 7.9 Contenido para historias
