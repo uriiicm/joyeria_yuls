@@ -3,8 +3,10 @@ import { PUBLIC_CURRENCY } from 'astro:env/client';
 const priceFormatter = new Intl.NumberFormat('es-MX', {
   style: 'currency',
   currency: PUBLIC_CURRENCY,
+  // $360, pero $1,039.20 (no $1,039.2).
+  minimumFractionDigits: 2,
   maximumFractionDigits: 2,
-  minimumFractionDigits: 0,
+  trailingZeroDisplay: 'stripIfInteger',
 });
 
 export function formatPrice(value: number | null | undefined): string {

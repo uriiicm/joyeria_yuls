@@ -26,8 +26,10 @@ export const FREE_SHIPPING_MIN = PUBLIC_FREE_SHIPPING_MIN;
 const money = new Intl.NumberFormat('es-MX', {
   style: 'currency',
   currency: PUBLIC_CURRENCY,
-  minimumFractionDigits: 0,
+  // $360, pero $1,039.20 (no $1,039.2).
+  minimumFractionDigits: 2,
   maximumFractionDigits: 2,
+  trailingZeroDisplay: 'stripIfInteger',
 });
 export const formatMoney = (n: number) => money.format(n);
 
