@@ -56,12 +56,11 @@ export function joinProblem(g: Goal | null, phone: string, token: string): JoinP
 export const joinGoal = (g: Goal, phone: string, member: GoalMember): Goal =>
   settle({ ...g, people: { ...g.people, [phone]: member } }, member.createdAt);
 
-/** Reparte los códigos entre quienes todavía no tienen cupón. */
-export function giveCodes(g: Goal, codes: string[], percent: number): Goal {
-  const left = [...codes];
+/** Entrega a cada teléfono su código, si todavía no tiene cupón. */
+export function giveCodes(g: Goal, codes: Record<string, string>, percent: number): Goal {
   const people = Object.fromEntries(
     Object.entries(g.people ?? {}).map(([phone, m]) => {
-      const code = m.code ?? left.shift();
+      const code = m.code ?? codes[phone];
       return [phone, m.code || !code ? m : { ...m, code, percent }];
     }),
   );
