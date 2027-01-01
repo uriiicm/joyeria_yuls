@@ -28,8 +28,8 @@ import Icon from '../ui/Icon.astro';
 </dialog>
 
 <script>
-  import { formatMoney } from '../../client/cart';
   import { FAVORITES_EVENT, currentFavorites, saveFavorites, toggleFavorite } from '../../client/favorites';
+  import { paintPrices } from '../../client/price-tag';
   import { siteUrl } from '../../client/site';
   import { escapeHtml } from '../../client/ui';
   import { favoritesList } from '../../lib/utils/favorites';
@@ -63,13 +63,14 @@ import Icon from '../ui/Icon.astro';
           <a href="${escapeHtml(i.url)}"><img src="${escapeHtml(i.image)}" alt="" width="72" height="72" onerror="this.onerror=null;this.src='/placeholder-jewelry.svg'" /></a>
           <div class="favs__info">
             <a class="favs__name" href="${escapeHtml(i.url)}">${escapeHtml(i.name)}</a>
-            <span>${escapeHtml(formatMoney(i.price))}</span>
+            <span class="price-tag" data-price-tag="${i.price}"></span>
             ${i.available ? '' : '<span class="muted">Agotada</span>'}
           </div>
           <button type="button" class="favs__remove" data-remove="${escapeHtml(i.code)}" aria-label="Quitar ${escapeHtml(i.name)} de favoritas">Quitar</button>
         </li>`,
       )
       .join('');
+    paintPrices($('[data-favs-list]'));
     $('[data-favs-empty]').hidden = shown.length > 0;
     $('[data-favs-foot]').hidden = shown.length === 0;
     $('[data-favs-message]').textContent = codes.length ? message : 'Toca el corazón de una joya para guardarla aquí.';

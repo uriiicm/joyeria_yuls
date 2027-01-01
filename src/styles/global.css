@@ -109,6 +109,34 @@ p {
   color: var(--muted);
 }
 
+/* Precio de una joya con cupón: original tachado, precio final y porcentaje (client/price-tag.ts). */
+.price-tag.is-discounted {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.4em;
+  font-variant-numeric: tabular-nums;
+}
+.price-tag s {
+  color: var(--muted);
+  font-size: 0.85em;
+  font-weight: 400;
+}
+.price-tag strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+.price-tag__off {
+  align-self: center;
+  padding: 0.2em 0.5em;
+  border-radius: 999px;
+  background: var(--rose-100);
+  color: #8a4f47;
+  font-size: max(0.66em, 0.68rem);
+  font-weight: 500;
+  line-height: 1.2;
+}
+
 .visually-hidden {
   position: absolute !important;
   width: 1px;

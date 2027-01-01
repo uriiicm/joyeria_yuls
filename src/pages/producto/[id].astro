@@ -87,7 +87,7 @@ const jsonLd = {
           <FavoriteButton code={item.code} name={item.name} />
         </div>
         <p class="product__code">Código {item.code}</p>
-        <p class="product__price">{formatPrice(item.price)}</p>
+        <p class="product__price price-tag" data-price-tag={item.price}>{formatPrice(item.price)}</p>
         <span class={`badge badge--${item.availability}`}>{AVAILABILITY_LABEL[item.availability]}</span>
 
         {item.description && <p class="product__description">{item.description}</p>}
@@ -171,7 +171,10 @@ const jsonLd = {
 <script>
   import { CART_EVENT, isInCart, type CartItem } from '../../client/cart';
   import { HOLDS_EVENT, getHold, holdAndAdd } from '../../client/holds';
+  import { paintPrices } from '../../client/price-tag';
   import { busy } from '../../client/ui';
+
+  paintPrices();
 
   const holdBox = document.querySelector<HTMLElement>('[data-hold]');
   const holdText = document.querySelector<HTMLElement>('[data-hold-text]');
