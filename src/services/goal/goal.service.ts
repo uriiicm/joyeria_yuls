@@ -28,7 +28,7 @@ async function change(id: string, fn: (g: Goal) => Goal): Promise<Goal | null> {
   return (await roundRef(id).transaction((g: Goal | null) => g && fn(g), undefined, false)).snapshot.val() as Goal | null;
 }
 
-const waiting = (g: Goal) => Object.values(g.people ?? {}).filter((m) => !m.code);
+const waiting = (g: Goal) => Object.entries(g.people ?? {}).filter(([, m]) => !m.code);
 
 /** Cierra la meta si ya tocaba y entrega los cupones que falten. Se puede repetir sin duplicar premios. */
 async function bringUpToDate(id: string, goal: Goal): Promise<Goal | null> {
@@ -36,14 +36,16 @@ async function bringUpToDate(id: string, goal: Goal): Promise<Goal | null> {
   let g: Goal | null = settle(goal, now) === goal ? goal : await change(id, (x) => settle(x, now));
   const percent = g && prizeOf(g);
   if (!g || !percent) return g;
-  const names = waiting(g).map((m) => m.name);
-  if (!names.length) return g;
+  const people = waiting(g);
+  if (!people.length) return g;
 
   // Los cupones se crean antes de anotarlos: nadie recibe un código que no existe.
-  const codes = await createNamedCoupons(percent, names);
+  const codes = await createNamedCoupons(percent, people.map(([, m]) => m.name));
+  // Cada cupón lleva el nombre de su dueña: se entrega por teléfono, aunque otra se registre mientras tanto.
+  const byPhone = Object.fromEntries(people.map(([phone], i) => [phone, codes[i]!]));
   let given = new Set<string | undefined>();
   try {
-    g = await change(id, (x) => giveCodes(x, codes, percent));
+    g = await change(id, (x) => giveCodes(x, byPhone, percent));
     given = new Set(Object.values(g?.people ?? {}).map((m) => m.code));
   } finally {
     // Si otra visita los entregó al mismo tiempo, los de aquí sobran.
