@@ -14,7 +14,7 @@ import Icon from '../ui/Icon.astro';
       <div>
         <p class="added__ok">✓ Agregada a tu bolsa</p>
         <h2 id="added-title" data-added-name></h2>
-        <p class="added__price" data-added-price></p>
+        <p class="added__price price-tag" data-added-price data-price-tag="0"></p>
       </div>
     </div>
 
@@ -38,6 +38,7 @@ import Icon from '../ui/Icon.astro';
 
 <script>
   import { paintTimers } from '../../client/holds';
+  import { paintPrices } from '../../client/price-tag';
   import { FREE_SHIPPING_MIN, cartTotal, formatMoney, missingForFreeShipping, type CartItem } from '../../client/cart';
 
   const root = document.querySelector<HTMLElement>('[data-added]')!;
@@ -48,7 +49,8 @@ import Icon from '../ui/Icon.astro';
     lastFocus = document.activeElement;
     $<HTMLImageElement>('[data-added-img]').src = item.image;
     $('[data-added-name]').textContent = item.name;
-    $('[data-added-price]').textContent = formatMoney(item.price);
+    $('[data-added-price]').dataset.priceTag = String(item.price);
+    paintPrices(root);
 
     $('[data-added-timer]').dataset.holdTimer = item.id;
     paintTimers();

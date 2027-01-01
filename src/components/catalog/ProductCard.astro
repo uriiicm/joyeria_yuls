@@ -46,7 +46,7 @@ const search = [item.name, item.code, item.category, item.apparentMaterial, item
       <p class="product-card__code">{item.code}</p>
       <h3 class="product-card__name">{item.name}</h3>
       <div class="product-card__meta">
-        <span class="product-card__price">{formatPrice(item.price)}</span>
+        <span class="product-card__price price-tag" data-price-tag={item.price}>{formatPrice(item.price)}</span>
         {item.availability === 'available' && <span class="product-card__status">{AVAILABILITY_LABEL.available}</span>}
       </div>
     </div>
@@ -69,6 +69,7 @@ const search = [item.name, item.code, item.category, item.apparentMaterial, item
 <script>
   import { CART_EVENT, isInCart, type CartItem } from '../../client/cart';
   import { HOLDS_EVENT, getHold, holdAndAdd } from '../../client/holds';
+  import { paintPrices } from '../../client/price-tag';
   import { busy } from '../../client/ui';
 
   const buttons = document.querySelectorAll<HTMLButtonElement>('[data-card-cart]');
@@ -93,6 +94,7 @@ const search = [item.name, item.code, item.category, item.apparentMaterial, item
     }),
   );
   sync();
+  paintPrices();
   window.addEventListener(CART_EVENT, sync);
   window.addEventListener(HOLDS_EVENT, sync);
 </script>
@@ -212,6 +214,16 @@ const search = [item.name, item.code, item.category, item.apparentMaterial, item
       align-items: flex-start;
       gap: 0.1rem;
     }
+  }
+  /* Con cupón, dos renglones parejos en todas: los dos precios, y abajo el porcentaje y el estado. */
+  .product-card__meta:has(.is-discounted) {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    justify-items: start;
+    gap: 0.2rem 0.45rem;
+  }
+  .product-card__price.is-discounted {
+    display: contents;
   }
   @media (max-width: 420px) {
     .product-card__flag--held {

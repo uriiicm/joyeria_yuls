@@ -37,6 +37,9 @@ export const deleteFinished = (c: Coupon | null, now = Date.now()): Coupon | nul
 /** Descuento sobre el subtotal, redondeado a centavos. */
 export const discountOf = (subtotal: number, percent: number) => Math.round(subtotal * percent) / 100;
 
+/** Precio de una joya con el descuento puesto. Solo para mostrarlo: el cobro sale de `discountOf` sobre el subtotal. */
+export const discountedPrice = (price: number, percent: number) => Math.round((price - discountOf(price, percent)) * 100) / 100;
+
 // Sin 0/O, 1/I/L: se leen igual en papel.
 export const CODE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
 const PREFIX = 'YULI';
