@@ -25,9 +25,9 @@ assert.equal(full.reachedAt, 3);
 assert.equal(full.endedAt, 3);
 assert.equal(prizeOf(full), 15);
 assert.equal(joinProblem(full, '529', 't9'), 'over');
-const won = giveCodes(full, ['A', 'B', 'C'], 15);
+const won = giveCodes(full, { 521: 'A', 522: 'B', 523: 'C' }, 15);
 assert.deepEqual(Object.values(won.people).map((m) => m.code), ['A', 'B', 'C']);
-assert.deepEqual(giveCodes(won, ['X', 'Y', 'Z'], 15), won, 'nadie recibe dos cupones');
+assert.deepEqual(giveCodes(won, { 521: 'X', 522: 'Y', 523: 'Z' }, 15), won, 'nadie recibe dos cupones');
 assert.deepEqual(publicGoal(won, 't1').coupon, { code: 'A', percent: 15 });
 assert.equal(publicGoal(won, 'otra'), null, 'quien no se registró ya no ve nada');
 
@@ -35,8 +35,12 @@ assert.equal(publicGoal(won, 'otra'), null, 'quien no se registró ya no ve nada
 const open = join({ ...g, keepOpen: true }, 3);
 assert.equal(open.endedAt ?? null, null);
 assert.equal(prizeOf(open), 15);
-const late = giveCodes(join(giveCodes(open, ['A', 'B', 'C'], 15), 4), ['D'], 15);
+const late = giveCodes(join(giveCodes(open, { 521: 'A', 522: 'B', 523: 'C' }, 15), 4), { 524: 'D' }, 15);
 assert.equal(late.people['524'].code, 'D');
+// El cupón lleva el nombre de su dueña: si otra se registra mientras se crea, no se lo queda.
+const crossed = giveCodes(join(open, 0), { 521: 'A', 522: 'B', 523: 'C' }, 15);
+assert.equal(crossed.people['521'].code, 'A');
+assert.equal(crossed.people['520'].code, undefined);
 assert.equal(settle(late, 1000).endedAt, 1000);
 // Borrar a alguien después de llegar no quita el premio.
 const { 521: _, ...rest } = open.people;
